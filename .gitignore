@@ -1,0 +1,7 @@
+.env*
+.venv/
+target/
+__pycache__/
+*.jsonl
+*.toml.local
+.jobs/

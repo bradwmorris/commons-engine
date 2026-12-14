@@ -1,0 +1,63 @@
+name: covey-for-quail
+services:
+  setup:
+    profiles: [tools]
+    image: python:3.11-slim
+    network_mode: none
+    working_dir: /install
+    volumes: [".:/install"]
+    command: ["python", "-IB", "scripts/setup.py"]
+  db:
+    image: postgres:16-bookworm
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-}
+      POSTGRES_DB: covey
+    volumes: ["data:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "covey"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+  api:
+    build: .
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      PGHOST: db
+      PGDATABASE: covey
+      PGUSER: postgres
+      PGPASSWORD: ${POSTGRES_PASSWORD:-}
+      COVEY_KEYS: ${CFQ_KEYS:-}
+      COVEY_LOCAL_WORKSPACE: team
+      CFQ_PROJECTS: ${CFQ_PROJECTS:-Storefront,Platform}
+      CFQ_EXAMPLES: ${CFQ_EXAMPLES:-0}
+      BIND: 0.0.0.0:8080
+    ports: ["127.0.0.1:${CFQ_PORT:-8787}:8080"]
+    healthcheck:
+      test: ["CMD", "covey", "--ready"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+  client: &client
+    profiles: [tools]
+    image: python:3.11-slim
+    working_dir: /app
+    network_mode: service:api
+    depends_on:
+      api:
+        condition: service_healthy
+    volumes:
+      - ./covey.py:/app/covey.py:ro
+      - ./adapters.py:/app/adapters.py:ro
+    entrypoint: ["python", "-B", "covey.py"]
+    environment: &local
+      COVEY_URL: http://127.0.0.1:8080
+      CFQ_VIEWER: http://127.0.0.1:${CFQ_PORT:-8787}
+  importer:
+    <<: *client
+    environment:
+      <<: *local
+      COVEY_WRITE_KEY: ${CFQ_IMPORT_KEY:-}
+volumes:
+  data:

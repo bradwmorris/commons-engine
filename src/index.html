@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width,initial-scale=1"
+  />
+  <title>Covey for Quail · Traces</title>
+  <link rel="stylesheet" href="/covey.css" />
+  <header>
+    <strong
+      ><svg viewBox="0 0 24 20" fill="currentColor" aria-hidden="true">
+        <path
+          fill-rule="evenodd"
+          d="M0 5h4v2h5v2h3V5h2V3h2V1h4v2h2v2h2v2h-4v6h-2v2h-3v2h-2v2h-2v-2H8v2H6v-2h1v-2H4v-2H2v-2h5V9H3V7H0zm16-2v2h2V3z"
+        /></svg
+      >Covey for Quail</strong
+    >
+    <span id="viewer"></span><button id="theme">☼ Light</button
+    ><button id="refresh">Refresh</button>
+  </header>
+  <p id="notice" role="status">Loading traces…</p>
+  <main hidden id="panel">
+    <aside>
+      <button data-view="all" id="all">
+        All traces <small id="total" aria-hidden="true"></small>
+      </button>
+      <div id="filters">
+        <input
+          type="search"
+          id="search"
+          placeholder="Search traces and notes"
+          aria-label="Search traces"
+        />
+      </div>
+      <nav hidden id="pins" aria-label="Pinned traces"></nav>
+      <nav id="list" aria-label="People and projects"></nav>
+      <button data-view="schema" id="schema">▦ &nbsp;Schema</button>
+    </aside>
+    <article id="detail"></article>
+    <section id="editor" aria-label="Trace notes" hidden>
+      <form id="form">
+        <div id="editTitle" class="row"></div>
+        <label for="body" id="fieldLabel">Notes</label>
+        <textarea
+          id="body"
+          placeholder="Write a note…"
+          rows="7"
+          maxlength="40000"
+        ></textarea>
+        <p id="problem" role="alert"></p>
+        <div class="row">
+          <button type="button" class="end" id="cancel">Cancel</button
+          ><button id="save">Save note</button>
+        </div>
+      </form>
+    </section>
+  </main>
+  <script src="/covey.js"></script>
+</html>

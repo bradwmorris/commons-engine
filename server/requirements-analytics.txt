@@ -1,0 +1,7 @@
+datafusion==55.0.0
+pyarrow==26.0.1
+sqlglot==30.40.0
+psycopg[binary]==3.3.10
+python-dotenv==1.2.4
+mcp==2.3.0
+modal==1.7.0
