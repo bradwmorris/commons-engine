@@ -34,6 +34,7 @@ services:
       ENGINE_TAILSCALE_HOST: ${ENGINE_TAILSCALE_HOST:-}
       ENGINE_TAILSCALE_LOGIN: ${ENGINE_TAILSCALE_LOGIN:-}
       ENGINE_OVERLAY: /workspace-overlay/workspace.json
+      ENGINE_CODEX_TITLES: /workspace-overlay/codex-titles.json
       ENGINE_FILES: /files
       ENGINE_OLLAMA_URL: ${ENGINE_OLLAMA_URL:-}
       CFQ_KEYS: ${CFQ_KEYS:-}

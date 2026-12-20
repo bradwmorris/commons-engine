@@ -510,26 +510,20 @@ a {
 article > small {
   white-space: normal;
 }
-.reading section {
-  display: none;
-}
-.reading aside {
-  border: 0;
-}
-.reading article {
-  max-width: 790px;
-  margin: 38px auto 80px;
+article {
   overflow-wrap: anywhere;
 }
-.reading header h2 {
-  font-size: 13px;
-  font-weight: 500;
-  color: var(--muted);
+aside header {
+  min-height: 64px;
+  height: auto;
+  padding: 8px 0;
 }
-.reading #close {
-  font-size: 13px;
-  white-space: nowrap;
-  padding-left: 0;
+aside header h2 {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
 }
 .group {
   display: flex;
@@ -541,13 +535,6 @@ article > small {
   margin-left: auto;
   color: var(--nav);
   font-size: 13px;
-}
-.headline {
-  font-size: clamp(24px, 2.5vw, 34px);
-  line-height: 1.16;
-  letter-spacing: -0.035em;
-  margin: 12px 0 24px;
-  text-wrap: balance;
 }
 dl {
   display: grid;
@@ -677,10 +664,6 @@ dd {
   #collapse {
     display: none;
   }
-  .reading article {
-    margin: 20px auto;
-  }
-  .reading header h2,
   .graph .badge {
     display: none;
   }
@@ -921,9 +904,6 @@ dd {
 body.monospace {
   font-family: var(--mono);
   font-size: 13px;
-}
-body.monospace .headline {
-  letter-spacing: -0.045em;
 }
 body.monospace .row .record {
   font-size: 12px;

@@ -579,15 +579,18 @@ def label_links(c, links):
     ids = list({link[side]["id"] for link in links for side in ("from_ref", "to_ref")})
     records = rows(
         c,
-        """SELECT id, 'object' AS family, kind, title FROM visible WHERE id=ANY(%s::uuid[])
-        UNION ALL SELECT id, 'user', 'user', coalesce(profile->>'display_name', name)
+        """SELECT o.id, 'object' AS family, o.kind, o.title, r.run_id AS _codex_id FROM visible o LEFT JOIN runs r ON r.trace_id=o.id AND r.agent='codex' WHERE o.id=ANY(%s::uuid[])
+        UNION ALL SELECT id, 'user', 'user', coalesce(profile->>'display_name', name), NULL
             FROM users WHERE id=ANY(%s::uuid[])
-        UNION ALL SELECT a.id, 'artifact', 'artifact', coalesce(a.metadata->>'title', a.kind)
+        UNION ALL SELECT a.id, 'artifact', 'artifact', coalesce(a.metadata->>'title', a.kind), NULL
             FROM artifacts a JOIN visible o ON o.id=a.object_id WHERE a.id=ANY(%s::uuid[])""",
         (ids,) * 3,
     )
+    names = codex_titles()
     labels = {
-        (r["family"], str(r["id"])): dict(kind=r["kind"], title=r["title"])
+        (r["family"], str(r["id"])): dict(
+            kind=r["kind"], title=names.get(r["_codex_id"], r["title"])
+        )
         for r in records
     }
     for link in links:
@@ -595,6 +598,34 @@ def label_links(c, links):
             ref = link[side + "_ref"]
             family = "object" if ref["kind"] == "span" else ref["kind"]
             link[side + "_label"] = labels.get((family, ref["id"]))
+
+
+def codex_titles():
+    """Optional workspace-scoped display names. Never persist a private index."""
+    path = os.getenv("ENGINE_CODEX_TITLES")
+    if not path:
+        return {}
+    try:
+        file = Path(path)
+        if not 0 <= datetime.now().timestamp() - file.stat().st_mtime < 3600:
+            return {}
+        values = json.loads(file.read_text())
+        if isinstance(values, dict):
+            return {
+                k: v.strip()
+                for k, v in values.items()
+                if isinstance(v, str) and v.strip() and len(v) <= 512
+            }
+    except (OSError, ValueError):
+        pass
+    return {}
+
+
+def display_title(record, names):
+    rid = record.pop("_codex_id", None)
+    if rid in names:
+        record["source_title"] = names[rid]
+    return record
 
 
 def read(c, actor, path, q):
@@ -671,17 +702,25 @@ def read(c, actor, path, q):
         if result:
             return result
     if path in ("objects", "search"):
+        names = codex_titles() if kind in (None, "trace") else {}
         params = [kind, kind]
         sql = """SELECT o.id,o.kind,o.title,o.description,o.fields,o.revision,
+          CASE WHEN agent='codex' THEN r.run_id END AS _codex_id,
           contributor,agent,model,total_tokens,synced_at FROM visible o LEFT JOIN runs r ON r.trace_id=o.id
           WHERE (%s::text IS NULL OR kind=%s)"""
         if search:
-            sql += """ AND (starts_with(o.id::text,lower(%s)) OR to_tsvector('simple',title||' '||description||' '||coalesce(body,'')) @@
+            sql += """ AND ((agent='codex' AND r.run_id=ANY(%s::text[])) OR starts_with(o.id::text,lower(%s)) OR to_tsvector('simple',title||' '||description||' '||coalesce(body,'')) @@
                 plainto_tsquery('simple',%s) OR strpos(lower(title),lower(%s))>0 OR EXISTS(
                 SELECT 1 FROM jsonb_array_elements(r.events) e WHERE e->>'role'<>'execution'
                 AND strpos(lower(e->>'content'),lower(%s))>0))"""
             params.extend(
-                [search if len(search) >= 5 else None, search, search, search]
+                [
+                    [k for k, v in names.items() if search.casefold() in v.casefold()],
+                    search if len(search) >= 5 else None,
+                    search,
+                    search,
+                    search,
+                ]
             )
         if kind == "trace" and q.get("background") != "all":
             sql += (
@@ -694,12 +733,13 @@ def read(c, actor, path, q):
         if q.get("project"):
             sql += " AND o.fields->>'project'=%s"
             params.append(q["project"])
-        return rows(
+        records = rows(
             c,
             sql
             + " ORDER BY (fields->>'pinned_at') DESC NULLS LAST,synced_at DESC NULLS LAST,title,id LIMIT %s OFFSET %s",
             params + [limit, offset],
         )
+        return [display_title(r, names) for r in records]
     if path == "links":
         links = rows(
             c,
@@ -762,7 +802,7 @@ def read(c, actor, path, q):
     if route == "objects":
         o = one(
             c,
-            "SELECT h.* FROM object_history h JOIN visible v USING(id) WHERE h.id=%s",
+            "SELECT h.*, r.run_id AS _codex_id FROM object_history h JOIN visible v USING(id) LEFT JOIN runs r ON r.trace_id=h.id AND r.agent='codex' WHERE h.id=%s",
             (key,),
         )
         check(o, "Unknown object", 404)
@@ -776,7 +816,7 @@ def read(c, actor, path, q):
         o["artifacts"] = rows(
             c, "SELECT * FROM artifacts WHERE object_id=%s ORDER BY id", (key,)
         )
-        return o
+        return display_title(o, codex_titles() if o["_codex_id"] else {})
     run = one(
         c,
         """SELECT r.trace_id,r.contributor,r.agent,r.run_id,r.model,r.total_tokens,r.synced_at,
@@ -784,6 +824,9 @@ def read(c, actor, path, q):
         (key,),
     )
     check(run, "Unknown trace", 404)
+    if run["agent"] == "codex":
+        run["_codex_id"] = run["run_id"]
+        display_title(run, codex_titles())
     event_id = q.get("event_id")
     # Conversation totals ignore telemetry. A citation to a specific execution
     # still resolves even when that event is hidden from the ordinary reader.

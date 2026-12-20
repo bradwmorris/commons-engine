@@ -11,3 +11,4 @@ engine-files/
 *.arrow
 *.sqlite*
 .pytest_cache/
+codex-titles.json

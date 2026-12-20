@@ -248,7 +248,8 @@ function modelName(model) {
 function objectRow(o) {
   const line = el("div", null, "row object");
   line.dataset.id = o.id;
-  const a = recordLink(o, o.title);
+  line.classList.toggle("selected", current?.id === o.id);
+  const a = recordLink(o, o.source_title || o.title);
   if (o.description) a.append(el("em", "  " + o.description));
   line.append(badge(o.kind), identifier(o.id), a);
   for (const value of [
@@ -456,7 +457,7 @@ function detailsPage(o, target) {
   if (o.fields.review_state)
     bar.append(el("small", words(o.fields.review_state)));
   if (me.scope === "write") bar.append(button("Edit", () => edit(o)));
-  target.append(bar, el("h1", o.title, "headline"));
+  target.append(bar);
   const facts = el("dl");
   const current = o.fields.current_artifact_id;
   const labels = {
@@ -952,15 +953,10 @@ async function list() {
 function resetPanel() {
   for (const a of document.querySelectorAll("article a[download]"))
     URL.revokeObjectURL(a.href);
-  $("main").classList.remove("reading");
-  $("#close").textContent = "×";
 }
-function panel(title, reading = false) {
+function panel(title) {
   resetPanel();
-  if (reading) {
-    $("main").classList.add("reading");
-    $("#close").textContent = "← " + $("section h1").textContent;
-  }
+  $("aside h2").title = title;
   $("aside").hidden = false;
   $("aside").scrollTop = 0;
   $("aside h2").textContent = title;
@@ -1080,11 +1076,11 @@ async function openItem(id, event, start = 0) {
     list();
   }
   current = o;
-  panel(o.title, o.kind !== "trace");
-  if (o.kind !== "trace") return detailsPage(o, $("article"));
+  panel(o.source_title || o.title);
   document
     .querySelectorAll(".row[data-id]")
     .forEach((b) => b.classList.toggle("selected", b.dataset.id === id));
+  if (o.kind !== "trace") return detailsPage(o, $("article"));
   const target = $("article"),
     tabs = el("div", null, "tabs"),
     body = el("div");

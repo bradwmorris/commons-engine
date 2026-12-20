@@ -44,6 +44,16 @@ python capture.py codex /private/reviewed-folder --send --watch 30
 
 Capture uses ENGINE_KEY or COVEY_WRITE_KEY. The Docker importer takes CFQ_IMPORT_KEY from the process and can read stdin via `docker compose run --rm -T importer sync codex - --send < session.jsonl`. Folder capture scans only the selected tree, including .jsonl.gz, and skips symlinks. Interrupt to stop. Restarting replays files safely. Unreadable, incomplete or conflicting inputs are reported and retried on the next watch pass. Review logs for skips. Do not point it at a mixed-trust folder. Media, unsupported event variants, hidden blocks and selected system context are omitted. One run requires a single stable source ID. Historical providers can be imported through the bundle format. There is no live Slack or Amp connector.
 
+## Show Codex thread names
+
+Everyone with workspace access can see these titles. Choose whole threads that belong in this workspace. Keep mixed or private threads out. Put their approved Codex thread IDs, one per line, in a private file outside the repository. On the Engine host run
+
+```sh
+python scripts/codex_titles.py /private/approved-ids.txt --watch
+```
+
+The helper reads Codex’s local session index once a minute. It writes only the selected names to `codex-titles.json` in the mounted overlay. Pass `--overlay /path/to/overlay` for a custom overlay and `--index /path/to/session_index.jsonl` for a different index. Keep the output private. Remove an ID to withdraw its name on the next refresh. If refresh stops for an hour, Engine falls back to stored titles. The list, search and trace reader use the current name. Stored records and revisions stay intact.
+
 ## Change the overlay
 
 Edit the fictional starter in `overlay/workspace.json` or keep your own repository with `config/workspace.json`. Set `ENGINE_OVERLAY_DIR` in the Compose .env file to the absolute path of that config directory and recreate the API container. Compose mounts the directory read-only. Keep secrets outside it. Open **Overlay** at `/#overlay` and verify the active configuration.

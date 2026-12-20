@@ -19,6 +19,19 @@ from capture import scan
 
 
 class Capture(unittest.TestCase):
+    def test_approved_names(self):
+        from scripts.codex_titles import selected_names
+
+        with tempfile.TemporaryDirectory() as tmp:
+            index, approved = Path(tmp) / "index", Path(tmp) / "approved"
+            approved.write_text("one\n")
+            index.write_text(
+                '{"id":"one","thread_name":"Old"}\n{"id":"two","thread_name":"Private"}\n{"id":"one","thread_name":"New"}\n{'
+            )
+            self.assertEqual(selected_names(index, approved), {"one": "New"})
+            approved.write_text("")
+            self.assertEqual(selected_names(index, approved), {})
+
     def test_files(self):
         with (
             tempfile.TemporaryDirectory() as tmp,
@@ -134,6 +147,32 @@ class Workflow(unittest.TestCase):
                 ).status_code,
                 200,
             )
+
+    def test_thread_names(self):
+        doc = dict(
+            agent="codex", run_id="one", spans=[dict(role="user", content="Hello")]
+        )
+        tid = self.post("/sync", doc)["trace_id"]
+        self.post("/sync", doc | dict(agent="pi"))
+        path = Path(self.temp.name) / "names.json"
+        with patch.dict(os.environ, ENGINE_CODEX_TITLES=str(path)):
+
+            def get(route):
+                response = self.client.get("/" + route)
+                self.assertEqual(response.status_code, 200)
+                return response.json()
+
+            self.assertNotIn("source_title", get("objects/" + tid))
+            for name in ["Payment review", "Payment retry"]:
+                path.write_text(json.dumps({"one": name}))
+                matches = get("search?q=payment")
+                self.assertEqual([r["id"] for r in matches], [tid])
+                for r in [matches[0], get("objects/" + tid), get("runs/" + tid)]:
+                    self.assertEqual(r["source_title"], name)
+                    self.assertEqual(r["title"], "Hello")
+                    self.assertNotIn("_codex_id", r)
+            os.utime(path, (1, 1))
+            self.assertEqual(get("search?q=payment"), [])
 
     def test_history(self):
         doc = {
