@@ -1,6 +1,6 @@
 # Commons Engine guides
 
-[Full documentation](https://commons-knowledge.mintlify.site/) · [Quick start](../README.md)
+[Quick start](../README.md)
 
 - [Connect an agent, capture sessions and customise the overlay](team.md)
 - [Schema, migration and recovery](upgrade.md)

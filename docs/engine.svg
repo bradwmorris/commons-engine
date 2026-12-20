@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 612" width="800" height="612">
+<title>How people and agents use Commons Engine</title>
+<style>
+text{font:17px Helvetica,Arial,sans-serif;fill:#c6d2cb;text-anchor:middle}
+.h{font-weight:700;font-size:21px;fill:#f5faf7}
+.k{font-weight:700;font-size:14px;letter-spacing:2px;fill:#7be8ac}
+.b{fill:#98d6fd}.g{fill:#f4cd84}
+</style>
+<rect width="800" height="612" rx="20" fill="#0e1411"/>
+<text x="400" y="38" class="k">YOU AND YOUR AGENTS</text>
+<g fill="#18201c" stroke="#48554f">
+<rect x="36" y="60" width="200" height="54" rx="10"/>
+<rect x="252" y="60" width="512" height="54" rx="10"/>
+</g>
+<text x="136" y="94" class="h">Browser</text>
+<text x="508" y="94" class="h">Codex  ·  Claude Code  ·  Pi  ·  MCP clients</text>
+<g stroke="#7be8ac" stroke-width="2" fill="none">
+<path d="M136 114v66m-6-7 6 7 6-7m-12-52 6-7 6 7M508 114v66m-6-7 6 7 6-7m-12-52 6-7 6 7"/>
+</g>
+<text x="202" y="154">Review</text><text x="399" y="154">Read and write</text>
+<rect x="36" y="181" width="728" height="198" fill="#111f19" stroke="#4daa78" rx="14"/>
+<text x="400" y="216" class="k">COMMONS ENGINE</text>
+<path d="M400 238v118" stroke="#436555"/>
+<text x="218" y="259" class="h">Your workspace</text>
+<text x="218" y="291">Traces and spans</text>
+<text x="218" y="317">Records, links and files</text>
+<text x="218" y="345" class="k">POSTGRESQL + FILES</text>
+<text x="582" y="259" class="h">Your overlay</text>
+<text x="582" y="291">Projects and record types</text>
+<text x="582" y="317">Agent guides, skills and workflows</text>
+<text x="582" y="345" class="k">YOUR REPOSITORY</text>
+<path d="M210 379v72m-6-7 6 7 6-7m-12-58 6-7 6 7" stroke="#98d6fd" stroke-width="2" fill="none"/>
+<path d="M590 379v72m-6-7 6 7 6-7m-12-58 6-7 6 7" stroke="#f4cd84" stroke-width="2" fill="none"/>
+<text x="119" y="421" class="b">Local text</text><text x="491" y="421" class="g">Approved rows</text>
+<rect x="36" y="452" width="348" height="128" rx="12" fill="#142329" stroke="#609cbb"/>
+<rect x="416" y="452" width="348" height="128" rx="12" fill="#231f15" stroke="#bb965a"/>
+<text x="210" y="483" class="k b">OPTIONAL · LOCAL</text>
+<text x="210" y="520" class="h">EmbeddingGemma</text>
+<text x="210" y="552">Find related passages</text>
+<text x="590" y="483" class="k g">OPTIONAL · MODAL</text>
+<text x="590" y="520" class="h">Quail + Qwen</text>
+<text x="590" y="552">Analyse selected text</text>
+</svg>
