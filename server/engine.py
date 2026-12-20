@@ -562,6 +562,8 @@ def authenticated(c, request):
         (digest(bearer[7:].encode()),),
     )
     check(user, "Invalid or expired key", 401)
+    if user["profile"].get("read_only"):
+        check(user["scope"] == "read", "Read-only account", 403)
     return user
 
 
@@ -579,8 +581,10 @@ def label_links(c, links):
             FROM artifacts a JOIN visible o ON o.id=a.object_id WHERE a.id=ANY(%s::uuid[])""",
         (ids,) * 3,
     )
-    labels = {(r["family"], str(r["id"])): dict(kind=r["kind"], title=r["title"])
-              for r in records}
+    labels = {
+        (r["family"], str(r["id"])): dict(kind=r["kind"], title=r["title"])
+        for r in records
+    }
     for link in links:
         for side in ("from", "to"):
             ref = link[side + "_ref"]
@@ -671,7 +675,9 @@ def read(c, actor, path, q):
                 plainto_tsquery('simple',%s) OR strpos(lower(title),lower(%s))>0 OR EXISTS(
                 SELECT 1 FROM jsonb_array_elements(r.events) e WHERE e->>'role'<>'execution'
                 AND strpos(lower(e->>'content'),lower(%s))>0))"""
-            params.extend([search if len(search) >= 5 else None, search, search, search])
+            params.extend(
+                [search if len(search) >= 5 else None, search, search, search]
+            )
         if kind == "trace" and q.get("background") != "all":
             sql += (
                 " AND coalesce(o.fields->>'trace_type','') "
@@ -711,8 +717,22 @@ def read(c, actor, path, q):
             "SELECT a.* FROM artifacts a JOIN visible o ON o.id=a.object_id WHERE a.id=%s",
             (key,),
         )
+        if not a and actor.get("role") == "owner":
+            # Imported profile files have no parent object. Only the offline
+            # importer can register these descriptors, never a member request.
+            doc = one(
+                c,
+                """SELECT f FROM users u, jsonb_array_elements(
+                    u.profile->'imported_files') f WHERE f->>'id'=%s LIMIT 1""",
+                (key,),
+            )
+            a = doc["f"] if doc else None
         check(a, "Unknown file", 404)
         if a["content_ref"]:
+            check(
+                len(a["digest"]) == 64
+                and all(ch in "0123456789abcdef" for ch in a["digest"])
+            )
             data = (FILES / a["digest"]).read_bytes()
             check(digest(data) == a["digest"], "File integrity failure", 409)
             a["content_base64"] = base64.b64encode(data).decode()
@@ -823,7 +843,7 @@ def validate_fields(c, kind, fields, prior=None):
         if name == "review_state":
             datatype = "text"
         check(
-            datatype in ("text", "user", "number", "boolean"),
+            datatype in ("text", "user", "number", "boolean", "json"),
             "Undeclared field " + name,
         )
         if value is None:
@@ -832,6 +852,8 @@ def validate_fields(c, kind, fields, prior=None):
             validate_ref(c, ref("user", value))
         elif datatype == "text":
             check(isinstance(value, str))
+        elif datatype == "json":
+            check(isinstance(value, (dict, list)))
         elif datatype == "number":
             check(type(value) in (float, int))
         else:
@@ -844,10 +866,21 @@ def write(c, actor, path, d):
     if path in ("users", "credentials", "revoke", "deactivate"):
         check(actor["role"] == "owner", "Owner required", 403)
         if path == "users":
+            profile = d.get("profile", {})
+            check(isinstance(profile, dict) and "imported_files" not in profile)
             u = add(c, "users", subset(d, "kind name profile"))
             change(c, actor, ref("user", u["id"]), "created")
             return u
         if path == "credentials":
+            member = one(
+                c, "SELECT profile FROM users WHERE id=%s AND active", (d["user_id"],)
+            )
+            check(
+                member
+                and (not member["profile"].get("read_only") or d["scope"] == "read"),
+                "Account unavailable for this scope",
+                403,
+            )
             secret = secrets.token_hex(32)
             row = add(
                 c,
@@ -959,6 +992,10 @@ def dispatch(request, path, doc):
         if path == "snapshot" and request.method == "GET":
             c.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY")
         actor = authenticated(c, request)
+        if os.getenv("ENGINE_READ_ONLY") == "1":
+            check(request.method == "GET", "Workspace is read-only", 403)
+            if actor["scope"] == "write":
+                actor["scope"] = "read"
         if request.method == "GET":
             check(actor["scope"] != "capture", code=403)
             return read(c, actor, path, request.query_params)

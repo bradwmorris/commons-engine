@@ -178,7 +178,9 @@ class Workflow(unittest.TestCase):
         edge = self.client.get("/objects/" + tid + "?labels=1").json()["links"][0]
         self.assertEqual(edge["from_label"], {"kind": "note", "title": "Alpha"})
         self.assertEqual(edge["to_label"]["kind"], "trace")
-        self.assertEqual(self.client.get("/search?q=" + first[:8]).json()[0]["id"], first)
+        self.assertEqual(
+            self.client.get("/search?q=" + first[:8]).json()[0]["id"], first
+        )
         link["to_ref"]["event_id"] = "unknown"
         self.post("/links", link, 422)
         artifact = self.post(
@@ -189,6 +191,11 @@ class Workflow(unittest.TestCase):
             "aGk=",
         )
         self.assertEqual(len(self.client.get("/objects/" + tid).json()["links"]), 1)
+
+    def test_migration_read_only(self):
+        with patch.dict(os.environ, ENGINE_READ_ONLY="1"):
+            self.assertEqual(self.client.get("/me").json()["scope"], "read")
+            self.post("/objects", dict(kind="note", title="held"), 403)
 
     def test_scopes(self):
         u = self.post("/users", dict(kind="agent", name="agent"))
@@ -208,6 +215,50 @@ class Workflow(unittest.TestCase):
             )
             self.post("/revoke", dict(id=k["id"]))
             self.assertEqual(self.client.get("/objects", headers=auth).status_code, 401)
+
+    def test_profile_import(self):
+        self.post(
+            "/users",
+            {"name": "test", "kind": "agent", "profile": {"imported_files": []}},
+            422,
+        )
+        fid = engine.uid()
+        with engine.connect() as c:
+            key = engine.blob({"content_base64": "aGk="})
+            file = dict(id=fid, digest=key, content_ref=key, metadata={})
+            user = engine.add(
+                c,
+                "users",
+                dict(
+                    name="reader",
+                    kind="human",
+                    profile={"read_only": True, "imported_files": [file]},
+                ),
+            )
+        path = "/artifacts/" + fid
+        self.assertEqual(self.client.get(path).json()["content_base64"], "aGk=")
+        self.post("/credentials", dict(user_id=str(user["id"]), scope="write"), 403)
+        cred = self.post("/credentials", dict(user_id=str(user["id"]), scope="read"))
+        self.assertEqual(
+            self.client.get(
+                path, headers={"Authorization": "Bearer " + cred["token"]}
+            ).status_code,
+            404,
+        )
+        with patch.object(
+            engine,
+            "overlay",
+            return_value={"types": {"note": {"source_locator": "json"}}},
+        ):
+            self.post(
+                "/objects",
+                dict(kind="note", title="test", fields={"source_locator": {"line": 3}}),
+            )
+            self.post(
+                "/objects",
+                dict(kind="note", title="test", fields={"source_locator": "invalid"}),
+                422,
+            )
 
     def test_legacy_replay(self):
         span = {"role": "user", "content": "first"}

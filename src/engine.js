@@ -96,6 +96,11 @@ async function start() {
   me = await api("me");
   config = await api("overlay");
   $("#brand").textContent = config.name;
+  if (me.scope === "read") {
+    const status = el("span", "Read only");
+    status.style.cssText = "font-size:12px;color:var(--muted);padding:8px 10px";
+    $("#types").after(status);
+  }
   document.body.style.setProperty("--brand-color", config.theme);
   $("#types").replaceChildren();
   for (const k of [
@@ -473,6 +478,15 @@ function detailsPage(o, target) {
     extra.append(other);
     target.append(extra);
   }
+  const evidence = o.fields.source_artifact_id;
+  if (typeof evidence === "string" && /^[a-f0-9-]{36}$/i.test(evidence))
+    target.append(
+      fileView(
+        { id: evidence, metadata: { title: "Source evidence" } },
+        false,
+        o.fields.source_locator,
+      ),
+    );
   if (o.description) target.append(el("p", o.description, "description"));
   if (o.body) target.append(el("div", o.body, "prose"));
   if (o.artifacts.length) {
@@ -533,7 +547,11 @@ function memberForm() {
 async function openMember(member) {
   panel(member.name);
   const target = $("article");
-  target.append(pretty(member));
+  const { imported_files = [], source, ...profile } = member.profile;
+  target.append(pretty({ ...member, profile }));
+  if (me.role === "owner") {
+    for (const file of imported_files) target.append(fileView(file));
+  }
   if (me.role !== "owner" || me.scope !== "write" || !member.active) return;
   const box = el("div");
   target.append(box);
@@ -555,7 +573,8 @@ async function openMember(member) {
     box.append(line);
   }
   const scope = el("select");
-  for (const k of ["read", "write", "capture"]) scope.append(el("option", k));
+  for (const k of profile.read_only ? ["read"] : ["read", "write", "capture"])
+    scope.append(el("option", k));
   box.append(
     el("hr"),
     el("small", "Read and write keys can read this whole workspace."),

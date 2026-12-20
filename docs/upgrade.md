@@ -28,6 +28,16 @@ Use `python -m server.engine import /private/sample.json` on an initialised isol
 
 An optional executions array uses id, thread_id and an exact event_id if known. Without an event_id, work within a conversation becomes a separate telemetry span. Independent jobs without thread_id become background traces. Reference those source IDs as kind execution in links. Validate ambiguous parentage before creating the bundle. An unknown explicit target fails the transaction. Replay the unchanged bundle to verify its receipt. Changed bundles with conflicting IDs are refused. The importer holds one bundle in memory. Split large exports into closed batches after resolving boundary links. Interrupted database transactions roll back. Unreferenced content-addressed blobs can remain after an aborted import. Reuse the same file directory when retrying.
 
+## Review a migration
+
+Set `ENGINE_READ_ONLY=1` on the API service while comparing the new workspace with the original. For Compose, set it under `services.api.environment` in the installation override and recreate the API. Browser and API edits are blocked, including capture. This setting does not disable database administration or the local import command.
+
+Imported member profiles with `read_only: true` accept only read credentials. Owner-only profile files can be retained by a trusted offline importer as file descriptors in `profile.imported_files` with content in the matching file volume. Keep the directory, database and settings together. The user creation API does not accept imported file descriptors.
+
+Declare structured fields such as a source locator with type `json` in the overlay. These fields accept an object or array. Keep the original file ID in `source_artifact_id` to open the cited file from the note.
+
+Before enabling writes, compare the latest source revisions and test each existing writer against the new API. Older clients that send capture envelopes or batches of operations need an adapter. A change of base URL alone cannot translate these requests.
+
 ## Restore test
 
 Quiesce writes, save a PostgreSQL dump and archive the matching ENGINE_FILES directory, overlay and private settings. For Compose, the database is covey and the volumes are data and files. Restore both stores into a fresh, private installation. Start from the same source revision. Remove any old search.sqlite and rebuild the optional index. Compare counts and check original file digests, exact citations, token totals and agent attribution. Treat copied credentials as sensitive.
