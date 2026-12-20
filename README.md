@@ -8,7 +8,7 @@ Most of what an agent learns while working with you stays in the conversation. T
 
 Commons keeps the trace. You can open a conversation, follow a tool call to its result and link a note to that exact moment. A different agent can pick up the note and check the work behind it.
 
-![Commons Engine connects people and agents to their workspace and overlay. Embeddings run locally. Quail and Qwen run on Modal for approved queries.](docs/engine.png)
+![Claude Code, Codex, Hermes and Pi share context through MCP and use the overlay’s skills, tools and workflows. Qwen on Modal is optional.](docs/engine.png)
 
 ## Quick start
 
