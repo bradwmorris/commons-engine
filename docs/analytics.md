@@ -25,7 +25,24 @@ Keep previews private. Inspect all rows, generated SQL, model and estimated cost
 
 ### Paid steps
 
-Deploy only after approving external code transfer, provider terms and costs. Use your own authenticated Modal workspace with no conflicting commons-engine-quail app or commons-engine-quail-cache volume. Deploy the worker from a clean copy containing only quail_worker.py, without settings or jobs. Use the installed virtual environment’s modal executable and run `modal deploy quail_worker.py`. The worker pins quail-engine 0.2.0 with the compatibility fix credited in NOTICE.
+Use your own authenticated Modal workspace. Check for an existing `commons-engine-quail` app and `commons-engine-quail-cache` volume first. If either exists, choose a new `ENGINE_MODAL_APP` name in both the deployment and the local client.
+
+After reviewing provider terms and costs, activate your virtual environment. Copy only the worker into an empty directory. Keep installation settings, job files and traces out of the upload.
+
+```sh
+. .venv/bin/activate
+worker_dir=$(mktemp -d)
+cp server/quail_worker.py "$worker_dir/"
+(cd "$worker_dir" && modal deploy quail_worker.py)
+```
+
+If an older Modal workspace rejects the image builder version, retry from the same clean directory with the newer builder.
+
+```sh
+(cd "$worker_dir" && MODAL_IMAGE_BUILDER_VERSION=2025.06 modal deploy quail_worker.py)
+```
+
+The worker pins quail-engine 0.2.0 with the compatibility fix credited in NOTICE.
 
 From the original installation, approve only a reviewed pending selection. This sends selected data to Modal and can incur GPU charges.
 

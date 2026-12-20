@@ -1,6 +1,15 @@
-# Commons Engine · Local release candidate
+# Commons Engine guides
 
-This is the first Commons Engine candidate based on Covey for Quail. The Python API and viewer replace the Rust service. The repository includes the old SQL schema as a migration fixture. Keep the prior release and all original volumes until a restored copy passes the [upgrade checks](upgrade.md).
+[Full documentation](https://commons-knowledge.mintlify.site/) · [Quick start](../README.md)
+
+- [Connect an agent, capture sessions and customise the overlay](team.md)
+- [Schema, migration and recovery](upgrade.md)
+- [Local semantic search](semantic.md)
+- [SQL, Quail, Modal and Qwen](analytics.md)
+
+## What to check before you import
+
+Keep the previous installation and its volumes until a restored copy passes the [upgrade checks](upgrade.md).
 
 - The viewer opens a conversation in a right-hand panel. Token totals are source-reported and can be unknown. Follow tool calls across pages or save a note referencing an event.
 - The starter overlay defines the knowledge types, projects and relationships. Each agent can use its own workspace key. Read the [sharing model](team.md) before enabling capture.

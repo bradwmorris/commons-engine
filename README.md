@@ -1,48 +1,40 @@
 # Commons Engine
 
-A self-hosted memory workspace for people and their agents. Open a conversation, follow a tool call to its result and save a finding linked to the exact span. Another person or agent can retrieve that evidence later.
+A shared memory for you and your agents. Run it yourself.
 
-This release candidate evolves Covey for Quail in place. One installation has one shared workspace. PostgreSQL holds the records and a local volume holds the attachments. No other application, model account or GPU is required.
+[Get started](https://commons-knowledge.mintlify.site/setup) · [Connect an agent](https://commons-knowledge.mintlify.site/connect) · [Read the docs](https://commons-knowledge.mintlify.site/)
+
+Most of what an agent learns while working with you stays in the conversation. The next agent often starts from scratch.
+
+Commons keeps the trace. You can open a conversation, follow a tool call to its result and link a note to that exact moment. A different agent can pick up the note and check the work behind it.
 
 ## Quick start
 
-Give your agent the following instruction from this checkout.
-
-> Install Commons Engine from this checkout in a new private folder using the four fictional demo sessions. Check the services, find the failed tool result, and give me the local address and trace link. Keep secrets private. Leave my own logs, agent settings, existing databases and external services untouched.
-
-Or use Docker Compose v2 from a **new installation directory**. For existing Covey data follow the [upgrade guide](docs/upgrade.md) first.
+Use Git and Docker Compose v2. For an existing Covey installation, read the [upgrade guide](docs/upgrade.md) first.
 
 ```sh
+git clone https://github.com/bradwmorris/commons-engine.git
+cd commons-engine
 docker compose run --rm setup
 docker compose up -d --build --wait
 docker compose ps
 ```
 
-Setup writes a private .env once. Before the first start, set CFQ_EXAMPLES=0 for an empty workspace or change CFQ_PORT if 8787 is busy. Setup and build use network access for software downloads.
+Open [Commons](http://127.0.0.1:8787). Search for **Missing route**. Expand the failed tool result and choose **Add linked note**. Follow the link under **Connections** back to the span.
 
-Open [Commons Engine](http://127.0.0.1:8787). The browser opens directly as the workspace owner. Keep the app on loopback and restrict access to the host. Everyone who can use the local service has owner access. API clients still use individual keys. Search for **Missing route**. Expand the tool result in the navigation trace, follow the call, then use **Add linked note**. Open the linked span under **Connections** on the note to return to the exact event. Unknown usage appears as unknown.
+Setup creates a private `.env`. To skip the four example conversations, set `CFQ_EXAMPLES=0` after setup and before the first start. Your own sessions stay out until you [choose what to import](https://commons-knowledge.mintlify.site/capture).
 
-Click a record title to open it. Click its short ID to copy the full ID, or search by the first five characters. Sources show metadata, files and a map of linked records. Use the chevron beside Commons to collapse the sidebar.
+**Keep the app private.** The browser opens as the owner without a sign-in. Anyone who can reach the local port has owner access. Give agents individual keys. All readers can see the whole workspace. Use separate installations for groups that need separate access.
 
-Use **People & agents** to create a separate identity and issue that identity a read, write or capture key. For a local SQL check, supply a read key as ENGINE_KEY through your process environment.
+## Make it yours
 
-```sh
-docker compose run --rm client query "SELECT link, turn, tool, content FROM traces JOIN spans USING(trace_id) WHERE error=1"
-```
+- [Customise the overlay](https://commons-knowledge.mintlify.site/customisation) with your projects, record types, skills and workflows.
+- [Explore the schema](https://commons-knowledge.mintlify.site/ontology). PostgreSQL holds the records. A local volume holds the files.
+- [Find related work](https://commons-knowledge.mintlify.site/search) with Google's EmbeddingGemma running locally.
+- [Query your traces](https://commons-knowledge.mintlify.site/analytics) with SQL. Optionally run Quail and Qwen on your own Modal account. Only send text you have permission to share.
 
-Stop with `docker compose down`. Restart with `docker compose up -d --wait`. The database and file volumes persist. Removing volumes destroys data.
+The base install needs no model account or GPU. See the [offline guides](docs/) for setup details and recovery.
 
-## What to connect
+Commons Engine is a product by Undo Human.
 
-- [Agent access, capture and overlays](docs/team.md) covers manual imports, ongoing sync, MCP, permissions and evidence links.
-- [Schema, upgrades and recovery](docs/upgrade.md) covers the eight tables, import contract, backup, native installation and verification.
-- [Semantic search](docs/semantic.md) uses a local, optional EmbeddingGemma index.
-- [Quail analytics](docs/analytics.md) adds DataFusion and optional Qwen inference on your Modal account. A paid request requires a separate operator action.
-
-## Privacy
-
-Anyone with a read or write key can read this entire workspace, including historical edits, attachments, tool results and imported messages. A project filter is for organisation only. Use separate installations for distinct trust groups. The operator chooses what to capture and share. Raw inputs and outputs can contain secrets, instructions or other people's information. Inspect files before import. Keep loopback bindings, backups and .env private. There is no automatic discovery of your sessions. An external agent may send results to its own model provider.
-
-## Credits
-
-Built on Covey for Quail. Thanks to Shreya Shankar and the Quail project for the trace analytics approach. See [MIT license](LICENSE) and [attribution](NOTICE). Third-party models and services have their own terms.
+Built on Covey for Quail. Thanks to Shreya Shankar and the Quail project. [MIT licence](LICENSE) · [Attribution](NOTICE)

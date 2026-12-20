@@ -2,7 +2,7 @@
 
 The eight [PostgreSQL tables](../server/engine.sql) are objects, runs, links, artifacts, users, credentials, changes and request_receipts. Every trace has one object and one run sharing a UUID. Events have stable IDs. The traces and spans views provide analytics, excluding background jobs and separate telemetry. The legacy notes view represents imported review notes.
 
-## Native candidate
+## Native installation
 
 Use Python 3.12+, a **fresh** PostgreSQL 16+ database dedicated to this workspace, a private role with schema creation rights and an empty writable directory. Set PGHOST, PGPORT, PGUSER, PGDATABASE and authentication for that instance. Set ENGINE_FILES to the absolute private file directory and keep it unchanged. For first start only, provide CFQ_KEYS as team:owner:write: followed by a random 32-byte hex token. Use a password manager. Set CFQ_EXAMPLES=1 for four fictional sessions. ENGINE_PORT defaults to 8787.
 
@@ -19,8 +19,8 @@ Re-running init checks the schema. It never resets existing keys. Use the same P
 
 1. Retain the original checkout, .env, database and backup. Stop writes. Use pg_dump -Fc for the source database. Restore into an empty, separately named **copy** using pg_restore --no-owner --exit-on-error. Never run the migration against the only source copy.
 2. Check contributor names, workspace labels and attribution. This release handles a single team workspace. Split other workspaces separately. Review the mapping from old names to the new accounts. Use fresh keys. Historical contributor text grants no access.
-3. Point the native commands at the restored copy. The init command recognises the old runs.workspace layout, moves reviews into fields and linked notes, preserves IDs and usage, and replaces the old tables and SQL functions transactionally. Keep the previous viewer offline for this database. The candidate uses a Python service in place of the former Rust server.
-4. Reconcile IDs, event order, note text, timestamps, project filters, pins, usage and your saved queries. Validate active and inactive identities. The local browser opens as the owner. Keep the host private. Turn on capture only after checks pass. To roll back stop the candidate and restart the previous version with its original volumes. Reconcile any intervening writes separately.
+3. Point the native commands at the restored copy. The init command recognises the old runs.workspace layout, moves reviews into fields and linked notes, preserves IDs and usage, and replaces the old tables and SQL functions transactionally. Keep the previous viewer offline for this database.
+4. Reconcile IDs, event order, note text, timestamps, project filters, pins, usage and your saved queries. Validate active and inactive identities. The local browser opens as the owner. Keep the host private. Turn on capture only after checks pass. To roll back stop Engine and restart the previous version with its original volumes. Reconcile any intervening writes separately.
 
 ## Import a closed data bundle
 
