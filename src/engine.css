@@ -107,10 +107,6 @@ nav button i {
   width: 24px;
   font-style: normal;
 }
-#account {
-  margin-top: auto;
-  padding-top: 26px;
-}
 hr {
   border: none;
   border-top: 1px solid var(--line);
@@ -252,12 +248,6 @@ details[open] {
 }
 details[open] summary {
   background: #f6f7f5;
-}
-#login {
-  width: min(360px, 90%);
-  margin: 18vh auto;
-  display: grid;
-  gap: 15px;
 }
 [role="alert"] {
   position: fixed;

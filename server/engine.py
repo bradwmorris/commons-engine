@@ -508,9 +508,53 @@ def sync(c, actor, d, who=None):
     return dict(trace_id=tid, added=added)
 
 
+def browser_owner(c, request):
+    # Browser access is delegated to the private host or an explicitly trusted
+    # Serve identity. The UI marker prevents cross-origin form submissions.
+    h = request.headers
+    host = h.get("host", "").lower()
+    remote = os.getenv("ENGINE_TAILSCALE_HOST", "").lower()
+    login = os.getenv("ENGINE_TAILSCALE_LOGIN", "")
+    if remote and host == remote:
+        allowed = bool(login) and h.getlist("tailscale-user-login") == [login]
+        origin = "https://" + host
+    else:
+        port = os.getenv("ENGINE_BROWSER_PORT") or os.getenv("ENGINE_PORT", "8787")
+        allowed = (
+            host in {f"127.0.0.1:{port}", f"localhost:{port}", f"[::1]:{port}"}
+            and not any(
+                k.startswith(("forwarded", "x-forwarded-", "tailscale-")) for k in h
+            )
+            and (
+                os.getenv("ENGINE_BROWSER_PORT")
+                or request.client.host in {"127.0.0.1", "::1"}
+            )
+        )
+        origin = "http://" + host
+    check(
+        allowed
+        and h.get("origin", origin) == origin
+        and h.get("sec-fetch-site") == "same-origin",
+        "Workspace unavailable on this connection",
+        403,
+    )
+    owners = rows(
+        c,
+        """SELECT *, 'write' AS scope, NULL::uuid AS credential_id
+                       FROM users WHERE active AND kind='human' AND role='owner' LIMIT 2""",
+    )
+    check(len(owners) == 1, "Expected one active workspace owner", 403)
+    return owners[0]
+
+
 def authenticated(c, request):
+    if (
+        "authorization" not in request.headers
+        and request.headers.get("x-engine-ui") == "1"
+    ):
+        return browser_owner(c, request)
     bearer = request.headers.get("authorization", "")
-    check(bearer.startswith("Bearer "), "Sign in", 401)
+    check(bearer.startswith("Bearer "), "API key required", 401)
     user = one(
         c,
         """SELECT u.*,k.scope,k.id credential_id FROM credentials k JOIN users u ON k.user_id=u.id
@@ -931,7 +975,9 @@ def dispatch(request, path, doc):
 
 @app.middleware("http")
 async def protect(request: Request, call_next):
-    if request.headers.get("sec-fetch-site", "none") not in ("same-origin", "none"):
+    if request.url.path != "/" and request.headers.get(
+        "sec-fetch-site", "none"
+    ) not in ("same-origin", "none"):
         return JSONResponse({"error": "Origin rejected"}, 403)
     res = await call_next(request)
     res.headers["Cache-Control"] = "no-store"

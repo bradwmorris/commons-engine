@@ -5,29 +5,15 @@
   <title>Commons Engine</title>
   <link rel="stylesheet" href="/engine.css" />
   <body>
-    <form id="login" hidden>
-      <div class="brand"><b>◈</b> Commons Engine</div>
-      <h2>Open your workspace</h2>
-      <label
-        >Access key<input
-          type="password"
-          id="key"
-          required
-          autocomplete="current-password"
-      /></label>
-      <button class="primary">Sign in</button>
-      <small>Everyone with read access can see shared conversations.</small>
-    </form>
-    <main hidden>
+    <main>
       <nav>
         <div class="brand"><b>◈</b> <span id="brand"></span></div>
         <div id="types"></div>
-        <div id="account"></div>
       </nav>
       <section>
         <header>
           <button id="menu" aria-label="Menu">☰</button>
-          <h1></h1>
+          <h1>Traces</h1>
           <button id="new">＋ New</button>
         </header>
         <form id="find">

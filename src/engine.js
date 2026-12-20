@@ -21,8 +21,7 @@ function notice(msg) {
   timer = setTimeout(() => (a.hidden = true), 4000);
 }
 window.onunhandledrejection = (e) => notice(e.reason.message);
-let token = sessionStorage.engine || "",
-  kind = "trace",
+let kind = "trace",
   offset = 0,
   current,
   config,
@@ -33,32 +32,15 @@ async function api(path, data) {
   const res = await fetch("/" + path, {
     method: data ? "POST" : "GET",
     headers: {
-      Authorization: "Bearer " + token,
+      "X-Engine-UI": "1",
       "Content-Type": "application/json",
     },
     body: data && JSON.stringify(data),
   });
-  if (res.status === 401) {
-    signout();
-    throw Error("Enter a valid access key");
-  }
   const value = await res.json();
   if (!res.ok) throw Error(value.detail || "Request failed");
   return value;
 }
-function signout() {
-  sessionStorage.removeItem("engine");
-  token = "";
-  $("main").hidden = true;
-  $("#login").hidden = false;
-  $("#key").focus();
-}
-$("#login").onsubmit = async (e) => {
-  e.preventDefault();
-  token = $("#key").value.trim();
-  $("#key").value = "";
-  await start();
-};
 const icons = {
   trace: "≋",
   note: "▤",
@@ -88,11 +70,8 @@ const label = (k) =>
 async function start() {
   me = await api("me");
   config = await api("overlay");
-  sessionStorage.engine = token;
   $("#brand").textContent = config.name;
   document.body.style.setProperty("--accent", config.theme);
-  $("#login").hidden = true;
-  $("main").hidden = false;
   $("#types").replaceChildren();
   for (const k of [
     ...Object.keys(config.types),
@@ -116,12 +95,6 @@ async function start() {
     b.dataset.kind = k;
     $("#types").append(b);
   }
-  $("#account").replaceChildren(
-    button(me.name + " · Sign out", () => {
-      sessionStorage.clear();
-      location.reload();
-    }),
-  );
   await list();
   follow();
 }
@@ -575,5 +548,8 @@ window.onhashchange = follow;
 window.onkeydown = (e) => {
   if (e.key === "Escape") closePanel();
 };
-if (token) start();
-else signout();
+// Clear any key left in this tab by the previous release.
+try { sessionStorage.removeItem("engine"); } catch {}
+start().catch((error) => {
+  $("#list").textContent = error.message || "Workspace unavailable";
+});

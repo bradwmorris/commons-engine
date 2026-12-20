@@ -2,7 +2,11 @@
 
 Invite a trusted collaborator through **People & agents**. Create an identity, choose a scope and issue a key. Deliver it privately. A read key retrieves the shared workspace, a write key adds editing and linking, and a capture key can only submit sessions. Keep owner access personal. To rotate, issue the replacement, update the client, then revoke the old key. Disabling a member via POST /deactivate with their id retains attribution.
 
-Keep the service bound to loopback. From another approved computer use a private SSH tunnel and an individual key. Never publish the database. Projects do not partition the workspace.
+## Browser access
+
+The browser opens directly as the active owner. The default trust boundary is the local machine. Any person or process able to reach the loopback service can act as the owner, including via a forwarded port. Keep the service on a trusted host. Do not publish the app or database. Keep individual API keys for agents and automation. Projects do not partition the workspace.
+
+For private remote use, [Tailscale Serve](https://tailscale.com/docs/features/tailscale-serve) can proxy HTTPS to the local port. Set ENGINE_TAILSCALE_HOST to the exact private DNS name including any nonstandard port and ENGINE_TAILSCALE_LOGIN to the one permitted Tailscale user login. Recreate the API service after configuration changes. Only trust identity headers from Serve over a private loopback listener. Never enable public forwarding. The local owner and the permitted Tailscale account share the same browser attribution.
 
 ## Agent tools
 

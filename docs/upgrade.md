@@ -20,7 +20,7 @@ Re-running init checks the schema. It never resets existing keys. Use the same P
 1. Retain the original checkout, .env, database and backup. Stop writes. Use pg_dump -Fc for the source database. Restore into an empty, separately named **copy** using pg_restore --no-owner --exit-on-error. Never run the migration against the only source copy.
 2. Check contributor names, workspace labels and attribution. This release handles a single team workspace. Split other workspaces separately. Review the mapping from old names to the new accounts. Use fresh keys. Historical contributor text grants no access.
 3. Point the native commands at the restored copy. The init command recognises the old runs.workspace layout, moves reviews into fields and linked notes, preserves IDs and usage, and replaces the old tables and SQL functions transactionally. Keep the previous viewer offline for this database. The candidate uses a Python service in place of the former Rust server.
-4. Reconcile IDs, event order, note text, timestamps, project filters, pins, usage and your saved queries. Validate active and inactive identities. Old browser sessions need new keys. Turn on capture only after checks pass. To roll back stop the candidate and restart the previous version with its original volumes. Reconcile any intervening writes separately.
+4. Reconcile IDs, event order, note text, timestamps, project filters, pins, usage and your saved queries. Validate active and inactive identities. The local browser opens as the owner. Keep the host private. Turn on capture only after checks pass. To roll back stop the candidate and restart the previous version with its original volumes. Reconcile any intervening writes separately.
 
 ## Import a closed data bundle
 

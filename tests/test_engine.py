@@ -90,6 +90,51 @@ class Workflow(unittest.TestCase):
         self.assertEqual(res.status_code, status, res.text)
         return res.json()
 
+    def test_direct_browser(self):
+        with patch.dict(
+            os.environ,
+            ENGINE_BROWSER_PORT="8787",
+            ENGINE_TAILSCALE_HOST="mini.example:9443",
+            ENGINE_TAILSCALE_LOGIN="owner@example.org",
+        ):
+            client = TestClient(engine.app, base_url="http://localhost:8787")
+            h = {"X-Engine-UI": "1", "Sec-Fetch-Site": "same-origin"}
+            self.assertNotIn('type="password"', client.get("/").text)
+            self.assertEqual(client.get("/me").status_code, 401)
+            self.assertEqual(client.get("/me", headers=h).json()["role"], "owner")
+            self.assertEqual(
+                client.get(
+                    "/me", headers=h | {"Authorization": "Bearer invalid"}
+                ).status_code,
+                401,
+            )
+            self.assertEqual(
+                client.get(
+                    "/me", headers=h | {"Origin": "https://other.example"}
+                ).status_code,
+                403,
+            )
+            self.assertEqual(
+                client.get(
+                    "/me", headers=h | {"X-Forwarded-For": "192.0.2.1"}
+                ).status_code,
+                403,
+            )
+            remote = "https://mini.example:9443/me"
+            self.assertEqual(client.get(remote, headers=h).status_code, 403)
+            self.assertEqual(
+                client.get(
+                    remote, headers=h | {"Tailscale-User-Login": "other@example.org"}
+                ).status_code,
+                403,
+            )
+            self.assertEqual(
+                client.get(
+                    remote, headers=h | {"Tailscale-User-Login": "owner@example.org"}
+                ).status_code,
+                200,
+            )
+
     def test_history(self):
         doc = {
             "agent": "codex",
