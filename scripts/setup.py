@@ -11,7 +11,7 @@ if path.exists():
 else:
     owner = path.parent.stat()
     key = secrets.token_hex(32)
-    settings = f"""COMPOSE_PROJECT_NAME=cfq-{secrets.token_hex(6)}
+    settings = f"""COMPOSE_PROJECT_NAME=engine-{secrets.token_hex(6)}
 POSTGRES_PASSWORD={secrets.token_hex(32)}
 CFQ_PORT=8787
 CFQ_PROJECTS=Storefront,Platform

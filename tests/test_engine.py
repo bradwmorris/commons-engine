@@ -1,0 +1,195 @@
+"""Run with ENGINE_TEST_DATABASE set to a disposable database named engine_test*."""
+
+import gzip
+import json
+import os
+import secrets
+import tempfile
+import unittest
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+from unittest.mock import patch
+
+from fastapi.testclient import TestClient
+from psycopg import sql
+from server import engine
+from tests.demo import fixtures
+from adapters import normalize
+from capture import scan
+
+
+class Capture(unittest.TestCase):
+    def test_files(self):
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            patch("capture.request", return_value={"added": 1}) as send,
+        ):
+            for agent, raw in fixtures():
+                root = Path(tmp).resolve() / agent
+                root.mkdir(exist_ok=True)
+                with gzip.open(root / "one.jsonl.gz", "wt") as out:
+                    for message in raw:
+                        print(json.dumps(message), file=out)
+                seen = {}
+                self.assertFalse(scan(agent, root, True, seen))
+                self.assertFalse(scan(agent, root, True, seen))
+                self.assertEqual(
+                    send.call_args.args[0], normalize(agent, map(json.dumps, raw))
+                )
+            self.assertEqual(send.call_count, 3)
+
+
+@unittest.skipUnless(
+    os.getenv("ENGINE_TEST_DATABASE", "").startswith("engine_test"),
+    "Disposable test database required",
+)
+class Workflow(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.key = secrets.token_hex(32)
+        self.schema = "tmp_" + secrets.token_hex(8)
+        e = patch.dict(
+            os.environ,
+            PGDATABASE=os.environ["ENGINE_TEST_DATABASE"],
+            CFQ_KEYS="team:owner:write:" + self.key,
+            CFQ_EXAMPLES="0",
+        )
+        e.start()
+        self.addCleanup(e.stop)
+        engine.FILES = Path(self.temp.name)
+        self.raw = engine.connect
+        with self.raw() as c:
+            c.execute(sql.SQL("create schema {}").format(sql.Identifier(self.schema)))
+        self.addCleanup(self.drop)
+
+        def db():
+            c = self.raw()
+            c.execute(
+                sql.SQL("set search_path to {}").format(sql.Identifier(self.schema))
+            )
+            return c
+
+        p = patch.object(engine, "connect", db)
+        p.start()
+        self.addCleanup(p.stop)
+        with db() as c:
+            engine.init(c)
+        self.client = TestClient(
+            engine.app, headers={"Authorization": "Bearer " + self.key}
+        )
+
+    def drop(self):
+        with self.raw() as c:
+            c.execute(
+                sql.SQL("drop schema {} cascade").format(sql.Identifier(self.schema))
+            )
+
+    def post(self, path, doc, status=200, headers=None):
+        res = self.client.post(path, json=doc, headers=headers or {})
+        self.assertEqual(res.status_code, status, res.text)
+        return res.json()
+
+    def test_history(self):
+        doc = {
+            "agent": "codex",
+            "run_id": "one",
+            "spans": [{"role": "tool_call", "call_id": "a"}]
+            + [{"role": "assistant", "content": "output"}] * 50
+            + [{"role": "tool_result", "call_id": "a"}],
+        }
+        tid = self.post("/sync", doc)["trace_id"]
+        self.assertEqual(self.post("/sync", doc)["added"], 0)
+        doc["total_tokens"] = 123
+        self.post("/sync", doc)
+        r = self.client.get("/runs/" + tid).json()
+        self.assertEqual(r["total_tokens"], 123)
+        self.assertEqual(r["events"][0]["pair_event_id"], "event-52")
+        self.assertEqual(
+            self.client.get("/runs/" + tid + "?event_id=event-52").json()["offset"], 50
+        )
+        doc["spans"][0]["call_id"] = "b"
+        self.post("/sync", doc, 409)
+        key = {"Idempotency-Key": "note-1"}
+        create = {"kind": "note", "title": "Alpha"}
+
+        def send(_):
+            return self.post("/objects", create, headers=key)["id"]
+
+        with ThreadPoolExecutor(2) as pool:
+            first, second = pool.map(send, range(2))
+        self.assertEqual(first, second)
+        self.post("/objects", dict(create, title="Other"), 409, key)
+        self.post("/objects/" + first, {"revision": 1, "body": "beta"})
+        self.post("/objects/" + first, {"revision": 1, "body": "gamma"}, 409)
+        self.assertEqual(len(self.client.get("/history/" + first).json()), 2)
+        self.assertEqual(self.client.get("/search?q=beta").json()[0]["id"], first)
+        link = dict(
+            from_ref=engine.ref("object", first),
+            relation="derived_from",
+            to_ref=dict(kind="span", id=tid, event_id="event-1"),
+        )
+        self.post("/links", link)
+        link["to_ref"]["event_id"] = "unknown"
+        self.post("/links", link, 422)
+        artifact = self.post(
+            "/artifacts", dict(object_id=first, kind="text", content_base64="aGk=")
+        )
+        self.assertEqual(
+            self.client.get("/artifacts/" + artifact["id"]).json()["content_base64"],
+            "aGk=",
+        )
+        self.assertEqual(len(self.client.get("/objects/" + tid).json()["links"]), 1)
+
+    def test_scopes(self):
+        u = self.post("/users", dict(kind="agent", name="agent"))
+        for scope in ("capture", "read", "write"):
+            k = self.post("/credentials", dict(user_id=u["id"], scope=scope))
+            auth = {"Authorization": "Bearer " + k["token"]}
+            self.post("/users", dict(kind="human", name="x"), 403, auth)
+            self.post(
+                "/objects",
+                dict(kind="note", title="example"),
+                200 if scope == "write" else 403,
+                auth,
+            )
+            self.assertEqual(
+                self.client.get("/objects", headers=auth).status_code,
+                403 if scope == "capture" else 200,
+            )
+            self.post("/revoke", dict(id=k["id"]))
+            self.assertEqual(self.client.get("/objects", headers=auth).status_code, 401)
+
+    def test_legacy_replay(self):
+        span = {"role": "user", "content": "first"}
+        doc = {"agent": "codex", "run_id": "old", "spans": [span]}
+        tid = self.post("/sync", doc)["trace_id"]
+        span.update(source_item_id="msg_123", turn_id="source-turn")
+        self.post("/sync", doc)
+        path = "/runs/" + tid
+        event = self.client.get(path).json()["events"][0]
+        self.assertEqual(event["event_id"], "event-1")
+        self.assertEqual(event["source_item_id"], "msg_123")
+        doc["total_tokens"] = 0
+        self.post("/sync", doc)
+        self.assertEqual(self.client.get(path).json()["total_tokens"], 0)
+        doc["spans"].append(
+            {"role": "assistant", "source_item_id": "msg_456", "content": "ok"}
+        )
+        for added in [1, 0, 0]:
+            self.assertEqual(self.post("/sync", doc)["added"], added)
+        self.assertEqual(len(self.client.get("/history/" + tid).json()), 4)
+        note = self.post(
+            "/objects",
+            dict(
+                kind="note",
+                title="test",
+                evidence=dict(kind="span", id=tid, event_id="event-1"),
+            ),
+        )
+        self.assertEqual(
+            self.client.get("/objects/" + note["id"]).json()["links"][0]["to_ref"][
+                "event_id"
+            ],
+            "event-1",
+        )

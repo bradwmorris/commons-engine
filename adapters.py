@@ -9,6 +9,7 @@ def normalize(agent, lines):
     model = None
     total_tokens = None
     incomplete_usage = False
+    turn_id = None
 
     def add(role, content, call=None, tool=None, error=None):
         if call and tool:
@@ -26,6 +27,11 @@ def normalize(agent, lines):
             }
         )
 
+        if agent == "codex":
+            if turn_id:
+                spans[-1]["turn_id"] = turn_id
+            if msg.get("id"):
+                spans[-1]["source_item_id"] = msg["id"]
         if role != "user" and agent == "claude" and isinstance(row.get("agentId"), str):
             spans[-1]["instance"] = row["agentId"]
 
@@ -46,6 +52,7 @@ def normalize(agent, lines):
                     total_tokens = count
             if kind == "turn_context":
                 model = model or msg.get("model")
+                turn_id = msg.get("turn_id")
             if kind != "response_item" or msg.get("channel") == "analysis":
                 continue
         else:
@@ -62,6 +69,16 @@ def normalize(agent, lines):
         if isinstance(when, (float, int)):
             when = datetime.fromtimestamp(when / 1000, UTC).isoformat()
         role = msg.get("role")
+        if role is None and msg.get("type") in ("web_search_call", "local_shell_call"):
+            add("tool_call", msg.get("action"), msg.get("id"), msg["type"])
+            if msg.get("status"):
+                add(
+                    "tool_result",
+                    msg["status"],
+                    msg.get("id"),
+                    error=msg["status"] == "failed",
+                )
+            continue
         model = model or msg.get("model")
         if agent == "pi" and role == "assistant":
             # Pi's totalTokens already includes cache reads and writes.

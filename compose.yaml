@@ -1,4 +1,4 @@
-name: covey-for-quail
+name: commons-engine
 services:
   setup:
     profiles: [tools]
@@ -28,14 +28,20 @@ services:
       PGDATABASE: covey
       PGUSER: postgres
       PGPASSWORD: ${POSTGRES_PASSWORD:-}
-      COVEY_KEYS: ${CFQ_KEYS:-}
-      COVEY_LOCAL_WORKSPACE: team
+      ENGINE_BIND: 0.0.0.0
+      ENGINE_PORT: "8080"
+      ENGINE_OVERLAY: /workspace-overlay/workspace.json
+      ENGINE_FILES: /files
+      ENGINE_OLLAMA_URL: ${ENGINE_OLLAMA_URL:-}
+      CFQ_KEYS: ${CFQ_KEYS:-}
       CFQ_PROJECTS: ${CFQ_PROJECTS:-Storefront,Platform}
       CFQ_EXAMPLES: ${CFQ_EXAMPLES:-0}
-      BIND: 0.0.0.0:8080
+    volumes:
+      - files:/files
+      - ./overlay:/workspace-overlay:ro
     ports: ["127.0.0.1:${CFQ_PORT:-8787}:8080"]
     healthcheck:
-      test: ["CMD", "covey", "--ready"]
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/health', timeout=1)"]
       interval: 2s
       timeout: 3s
       retries: 30
@@ -52,12 +58,15 @@ services:
       - ./adapters.py:/app/adapters.py:ro
     entrypoint: ["python", "-B", "covey.py"]
     environment: &local
+      ENGINE_KEY: ${ENGINE_KEY:-}
       COVEY_URL: http://127.0.0.1:8080
       CFQ_VIEWER: http://127.0.0.1:${CFQ_PORT:-8787}
   importer:
     <<: *client
     environment:
       <<: *local
+      ENGINE_KEY: ${CFQ_IMPORT_KEY:-}
       COVEY_WRITE_KEY: ${CFQ_IMPORT_KEY:-}
 volumes:
   data:
+  files:

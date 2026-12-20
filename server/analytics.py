@@ -19,7 +19,7 @@ from server.arrow_payload import encode_sample
 
 ROOT = Path(os.environ.get("COVEY_JOBS", Path.cwd() / ".jobs"))
 MODEL = os.environ.get("COVEY_MODEL", "qwen3.8-27b-fp8")
-APP = "covey-for-quail"
+APP = os.getenv("ENGINE_MODAL_APP","commons-engine-quail")
 MAX_SECONDS = min(int(os.getenv("COVEY_MAX_SECONDS", "600")), 600)
 RATE = float(os.environ.get("COVEY_H100_USD_SECOND", "0.001192"))
 BUDGET = float(os.environ.get("COVEY_QUERY_BUDGET_USD", "1.00"))
@@ -62,6 +62,13 @@ def digest(raw, meta):
     return hashlib.sha256(hashlib.sha256(raw).digest() + encode(meta)).hexdigest()
 
 
+def enforce_limits(rows, size, text_bytes):
+    if (rows > int(os.getenv("ENGINE_MAX_ROWS", "5000"))
+        or size > int(os.getenv("ENGINE_MAX_BYTES", "8388608"))
+        or (text_bytes + 3)//4 > int(os.getenv("ENGINE_MAX_TEXT_TOKENS", "500000"))):
+        raise ValueError("Selection exceeds upload limits. Narrow the input SQL.")
+
+
 def query(sql, project=None, dry_run=False):
     project = (project.strip() or None) if project is not None else None
     if PROJECT and project is not None and PROJECT != project:
@@ -85,6 +92,7 @@ def query(sql, project=None, dry_run=False):
             **finish(table, final, labels, []),
         }
     data = encode_sample(table[col].to_pylist())
+    enforce_limits(len(table), len(data), sum(len(v.encode()) for v in table[col].to_pylist()))
     if MODEL not in {"qwen3.8-27b-fp8", "qwen3-4b-fp8"} or MAX_SECONDS < 1:
         raise ValueError("Invalid worker settings")
     if not 0 < RATE * (600 + 60) <= BUDGET:
@@ -131,8 +139,11 @@ def unpack(folder, state):
     if digest(raw, meta) != state["digest"]:
         raise ValueError("Selection changed")
     table = pa.ipc.open_stream(raw).read_all()
-    _, col, sql, final, labels = split(parse(meta["sql"]))
+    local, col, sql, final, labels = split(parse(meta["sql"]))
+    if not table.equals(db.local(local, meta['project'])):
+        raise ValueError("Selection changed. Preview again.")
     data = encode_sample(table[col].to_pylist())
+    enforce_limits(len(table), len(data), sum(len(v.encode()) for v in table[col].to_pylist()))
     if (
         sql != meta["remote_sql"]
         or hashlib.sha256(data).hexdigest() != meta["upload_sha256"]

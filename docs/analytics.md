@@ -1,4 +1,4 @@
-# Covey for Quail · Optional analytics
+# Commons Engine · Optional analytics
 
 The standard installation has no Modal connection. For advanced SQL or AI previews use a trusted owner account on Mac or Linux with Python 3.12. Start from the extracted folder after the standard setup. The override exposes Postgres on loopback, default 15432. Set CFQ_DB_PORT in .env if occupied. Keep using both files while this option is active. Return to the base configuration with docker compose up -d --wait.
 
@@ -25,7 +25,7 @@ Keep previews private. Inspect all rows, generated SQL, model and estimated cost
 
 ### Paid steps
 
-Deploy only after approving external code transfer, provider terms and costs. Use your own authenticated Modal workspace with no conflicting covey-for-quail app or covey-for-quail-cache volume. Deploy the worker from a clean copy containing only quail_worker.py, without settings or jobs. Use the installed virtual environment’s modal executable and run `modal deploy quail_worker.py`. The worker pins quail-engine 0.2.0 with the compatibility fix credited in NOTICE.
+Deploy only after approving external code transfer, provider terms and costs. Use your own authenticated Modal workspace with no conflicting commons-engine-quail app or commons-engine-quail-cache volume. Deploy the worker from a clean copy containing only quail_worker.py, without settings or jobs. Use the installed virtual environment’s modal executable and run `modal deploy quail_worker.py`. The worker pins quail-engine 0.2.0 with the compatibility fix credited in NOTICE.
 
 From the original installation, approve only a reviewed pending selection. This sends selected data to Modal and can incur GPU charges.
 
@@ -36,6 +36,12 @@ From the original installation, approve only a reviewed pending selection. This 
 
 The owner can add --plan-only to approve to obtain Quail's actual plan before inference. Even planning on Modal uploads the sample and can incur charges. Poll status until awaiting_approval returns with the plan. Then approve without the flag to execute. Do not submit again if the state is submitting. Reconcile uncertain submissions in Modal first. Query IDs are local. Results remain available after client reconnection.
 
+Set ENGINE_MODAL_APP to a deployment-specific name in both the worker deployment and local owner client before creating a separate instance. The volume name follows the app name. Keep each installation and its .jobs directory separate.
+
+## Adapting inference locally
+
+Local generation is an unsupported extension. To experiment, implement the input and output contract in server/quail_worker.py with a local Quail-compatible backend. Replace the Modal submission and polling calls in an isolated copy of server/analytics.py. Keep the preview, checks, row IDs and local join. Verify with fictional rows before using private data. The standard client has no switch to route paid calls locally.
+
 ## What runs where
 
 Postgres executes fixed, parameterized reads for selected columns, workspace and optional project. DataFusion runs the user's SELECT locally. The views are traces, notes, messages, spans, tool_calls, tool_results, user_turns, user_replies, agent_replies and last_replies. Reply views pair adjacent messages after omitting tools. Last replies use the final assistant message.
@@ -44,7 +50,7 @@ Use user_turns for every user message, including opening and consecutive turns. 
 
 Scope the full period in one SQL query using the message timestamp and the requested time zone. Check coverage locally, including missing timestamps. AI queries support one view, one non-null text column and up to eight AI calls. Combine AI.IF predicates with AND and project AI.CLASSIFY, AI.SCORE, AI.EXTRACT or AI.MAP alongside explicit columns. A projected CASE can guard AI.MAP with an AI.CLASSIFY equality test. MAP allows 1–128 generated tokens. Joins and CTEs are available for local SQL. LIMIT after AI applies to the final result only.
 
-Covey for Quail applies no row or byte cutoffs to selected data, uploads or analytics answer rows. Available memory, disk, model context and timeouts still constrain execution. Aggregate in SQL when a summary is sufficient for the client. matched_rows counts all worker matches before final SQL. The separate evidence preview contains at most 20 of those matches.
+The preview and submission both enforce default limits of 5,000 input rows, 8 MiB encoded upload and approximately 500,000 text tokens. Configure ENGINE_MAX_ROWS, ENGINE_MAX_BYTES and ENGINE_MAX_TEXT_TOKENS to lower those limits. Narrow the input SQL when a selection exceeds them. The owner client rereads the selection before submission and final joins. A changed selection requires another preview. Available memory, disk, model context and timeouts still constrain execution. Aggregate in SQL when a summary is sufficient for the client. matched_rows counts all worker matches before final SQL. The separate evidence preview contains at most 20 of those matches.
 
 Quail receives generated SQL, sequential IDs and selected text. IDs, link, project and turn stay local unless included in the text itself. Returned judgments are joined locally before aggregation. Verify inferred counts with human labels before relying on them.
 

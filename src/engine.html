@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Commons Engine</title>
+  <link rel="stylesheet" href="/engine.css" />
+  <body>
+    <form id="login" hidden>
+      <div class="brand"><b>◈</b> Commons Engine</div>
+      <h2>Open your workspace</h2>
+      <label
+        >Access key<input
+          type="password"
+          id="key"
+          required
+          autocomplete="current-password"
+      /></label>
+      <button class="primary">Sign in</button>
+      <small>Everyone with read access can see shared conversations.</small>
+    </form>
+    <main hidden>
+      <nav>
+        <div class="brand"><b>◈</b> <span id="brand"></span></div>
+        <div id="types"></div>
+        <div id="account"></div>
+      </nav>
+      <section>
+        <header>
+          <button id="menu" aria-label="Menu">☰</button>
+          <h1></h1>
+          <button id="new">＋ New</button>
+        </header>
+        <form id="find">
+          <input
+            type="search"
+            aria-label="Search"
+            placeholder="Search the workspace"
+          /><label><input type="checkbox" /> Semantic</label>
+        </form>
+        <div id="list"></div>
+        <footer id="pager"></footer>
+      </section>
+      <aside hidden>
+        <header>
+          <button id="close" aria-label="Close">×</button>
+          <h2></h2>
+          <button id="copy">Copy link</button>
+        </header>
+        <article></article>
+      </aside>
+    </main>
+    <div role="alert" hidden></div>
+    <script src="/engine.js"></script>
+  </body>
+</html>

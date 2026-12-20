@@ -1,9 +1,10 @@
-FROM rust:1.98-slim-bookworm AS builder
+FROM python:3.12-slim
 WORKDIR /app
-COPY Cargo.* ./
-COPY src src
-RUN cargo build --locked --release -j 2 && cp target/release/covey /covey && rm -rf target /usr/local/cargo/registry
-FROM debian:bookworm-slim
-COPY --from=builder /covey /usr/local/bin/
-USER 65534
-CMD ["covey"]
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
+COPY server/engine-requirements.txt /app/
+RUN pip install --no-cache-dir -r engine-requirements.txt && mkdir /files && chown 10001:10001 /files
+COPY server/ server/
+COPY src/ src/
+COPY overlay/ overlay/
+USER 10001
+CMD ["sh","-c","python -m server.engine init && unset CFQ_KEYS && exec python -m server.engine serve"]

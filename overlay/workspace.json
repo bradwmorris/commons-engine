@@ -1,0 +1,15 @@
+{
+  "name":"Commons Engine",
+  "types":{
+    "trace":{"project":"text","trace_type":"text","stage":"text","pinned_at":"text"},
+    "note":{"intent":"text","happened_at":"text"},
+    "source":{"canonical_uri":"text","publisher":"text"},
+    "entity":{"entity_kind":"text"},
+    "task":{"project":"text","status":"text","priority":"text","due_at":"text","owner_object_id":"user"},
+    "event":{"starts_at":"text","timezone":"text"},
+    "theme":{"slug":"text"}
+  },
+  "relations":["derived_from","supported_by","contradicts","depends_on","related_to","consulted","about","themed","created","updated","involves","belongs_to"],
+  "projects":["Storefront","Platform"],
+  "theme":"#36574b"
+}

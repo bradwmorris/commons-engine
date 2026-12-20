@@ -12,9 +12,9 @@ from dotenv import dotenv_values
 from sqlglot import exp
 
 BASE = "trace_id contributor agent project model stage synced_at link"
-SPAN = BASE + " turn role content timestamp tool call_id error"
+SPAN = BASE + " turn role content timestamp tool call_id error event_id"
 COLUMNS = {
-    "traces": BASE + " run_id n_turns transcript notes",
+    "traces": BASE + " run_id n_turns transcript notes total_tokens",
     "notes": BASE + " body",
     "spans": SPAN,
     "messages": SPAN,
@@ -25,7 +25,7 @@ COLUMNS = {
     "user_replies": SPAN + " turn_text",
     "last_replies": SPAN + " turn_text",
 }
-TYPES = {"turn": pa.int64(), "n_turns": pa.int64(), "error": pa.int64()}
+TYPES = {"total_tokens": pa.int64(), "turn": pa.int64(), "n_turns": pa.int64(), "error": pa.int64()}
 SCHEMA = "\n".join(
     "CREATE TABLE "
     + t
@@ -56,15 +56,15 @@ def relation(name, cols):
     # No user expressions enter this statement. Names come from the fixed schema.
     if name not in COLUMNS or not set(cols) <= set(COLUMNS[name].split()):
         raise ValueError("Unknown columns")
-    source = "traces" if "transcript" in cols else "runs"
+    source = "traces" if "transcript" in cols else "conversation_runs"
     extra = (
         ",r.transcript,r.n_turns"
         if source == "traces"
-        else ",jsonb_array_length(r.events) n_turns"
+        else ",(SELECT count(*) FROM jsonb_array_elements(r.events) e WHERE e->>'role'<>'execution') n_turns"
     )
     sql = f"""WITH chosen AS (
     SELECT r.trace_id::text trace_id,r.contributor,r.agent,r.project,r.model,r.stage,
-      r.synced_at::text synced_at, %s || r.trace_id::text link, r.run_id, n.body, n.body notes
+      r.synced_at::text synced_at, %s || r.trace_id::text link, r.run_id, r.total_tokens, n.body, n.body notes
       {extra} FROM {source} r LEFT JOIN notes n ON r.trace_id=n.trace_id
       WHERE r.workspace=%s AND (%s::text IS NULL OR r.project=%s))"""
     table = "chosen"
@@ -79,10 +79,10 @@ def relation(name, cols):
                 "agent_replies",
                 "last_replies",
             )
-            else ""
+            else "WHERE e->>'role'<>'execution'"
         )
         sql += f""", events AS (
-        SELECT c.*, i turn,e->>'role' role,e->>'content' content,e->>'timestamp' AS "timestamp",
+        SELECT c.*, i turn,e->>'event_id' event_id,e->>'role' role,e->>'content' content,e->>'timestamp' AS "timestamp",
         e->>'tool' tool,e->>'call_id' call_id,(e->>'error')::boolean::int error
         FROM chosen c JOIN runs r ON r.trace_id=c.trace_id::uuid
         CROSS JOIN LATERAL jsonb_array_elements(r.events) WITH ORDINALITY AS x(e,i) {msg})"""
@@ -135,7 +135,7 @@ def database():
         raise ValueError("Set COVEY_DB_ENV to the private Covey env file")
     with psycopg.connect(
         host=os.getenv("COVEY_DB_HOST", "127.0.0.1"),
-        dbname="covey",
+        dbname=os.getenv("COVEY_DB_NAME","covey"),
         user=os.getenv("COVEY_DB_USER", "postgres"),
         port=int(os.getenv("COVEY_DB_PORT", env.get("CFQ_DB_PORT", "15432"))),
         password=password,

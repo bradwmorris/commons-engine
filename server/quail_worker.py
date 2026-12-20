@@ -1,8 +1,10 @@
 """Private Modal class. Deploy only this module, with no workspace or trace files."""
 
+import os
 import modal
 
-app = modal.App("covey-for-quail")
+APP = os.getenv("ENGINE_MODAL_APP","commons-engine-quail")
+app = modal.App(APP)
 image = (
     modal.Image.from_registry(
         "nvcr.io/nvidia/cuda:13.0.1-devel-ubuntu24.04", add_python="3.12"
@@ -27,7 +29,7 @@ PYFIX""")
         }
     )
 )
-cache = modal.Volume.from_name("covey-for-quail-cache", create_if_missing=True)
+cache = modal.Volume.from_name(APP+"-cache", create_if_missing=True)
 
 
 def read_sample(payload):
