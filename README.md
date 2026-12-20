@@ -20,7 +20,9 @@ docker compose ps
 
 Setup writes a private .env once. Before the first start, set CFQ_EXAMPLES=0 for an empty workspace or change CFQ_PORT if 8787 is busy. Setup and build use network access for software downloads.
 
-Open [Commons Engine](http://127.0.0.1:8787). The browser opens directly as the workspace owner. Keep the app on loopback and restrict access to the host. Everyone who can use the local service has owner access. API clients still use individual keys. Search for **Missing route**. Expand the tool result in the navigation trace, follow the call, then use **Add linked note**. The note's Links tab returns to the exact event. Unknown usage appears as unknown.
+Open [Commons Engine](http://127.0.0.1:8787). The browser opens directly as the workspace owner. Keep the app on loopback and restrict access to the host. Everyone who can use the local service has owner access. API clients still use individual keys. Search for **Missing route**. Expand the tool result in the navigation trace, follow the call, then use **Add linked note**. Open the linked span under **Connections** on the note to return to the exact event. Unknown usage appears as unknown.
+
+Click a record title to open it. Click its short ID to copy the full ID, or search by the first five characters. Sources show metadata, files and a map of linked records. Use the chevron beside Commons to collapse the sidebar.
 
 Use **People & agents** to create a separate identity and issue that identity a read, write or capture key. For a local SQL check, supply a read key as ENGINE_KEY through your process environment.
 

@@ -175,6 +175,10 @@ class Workflow(unittest.TestCase):
             to_ref=dict(kind="span", id=tid, event_id="event-1"),
         )
         self.post("/links", link)
+        edge = self.client.get("/objects/" + tid + "?labels=1").json()["links"][0]
+        self.assertEqual(edge["from_label"], {"kind": "note", "title": "Alpha"})
+        self.assertEqual(edge["to_label"]["kind"], "trace")
+        self.assertEqual(self.client.get("/search?q=" + first[:8]).json()[0]["id"], first)
         link["to_ref"]["event_id"] = "unknown"
         self.post("/links", link, 422)
         artifact = self.post(

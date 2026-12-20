@@ -20,10 +20,13 @@ try {
 function applyMode() {
   const dark = preferredMode ? preferredMode === "dark" : systemDark.matches;
   document.documentElement.dataset.mode = dark ? "dark" : "light";
-  $("#appearance span").textContent = dark ? "Light mode" : "Dark mode";
+  $("#appearance").title = $("#appearance span").textContent = dark
+    ? "Light mode"
+    : "Dark mode";
 }
 $("#appearance").onclick = () => {
-  preferredMode = document.documentElement.dataset.mode === "dark" ? "light" : "dark";
+  preferredMode =
+    document.documentElement.dataset.mode === "dark" ? "light" : "dark";
   try {
     localStorage.setItem("commons.appearance", preferredMode);
   } catch {}
@@ -63,6 +66,8 @@ async function api(path, data) {
 }
 const icons = {
   trace: "≋",
+  background: "◴",
+  span: "↳",
   note: "▤",
   source: "↗",
   entity: "◎",
@@ -103,7 +108,7 @@ async function start() {
     "schema",
   ]) {
     if (k === "inbox" || k === "users") $("#types").append(el("hr"));
-    const b = button(label(k), () => {
+    const b = button("", () => {
       kind = k;
       offset = 0;
       $("#find input").value = "";
@@ -111,7 +116,9 @@ async function start() {
       closePanel();
       list();
     });
-    b.prepend(el("i", icons[k] || "•"));
+    b.title = label(k);
+    b.setAttribute("aria-label", label(k));
+    b.append(el("i", icons[k] || "•"), el("span", label(k)));
     b.dataset.kind = k;
     $("#types").append(b);
   }
@@ -135,39 +142,366 @@ function row(icon, text, meta, fn) {
   for (const m of meta) if (m) b.append(el("small", m));
   return b;
 }
-function refLink(r, title) {
-  return row(
-    icons[r.kind] || "↗",
-    title || r.kind + " · " + r.id,
-    [],
-    async () => {
-      if (r.kind === "artifact") {
-        const a = await api("artifacts/" + r.id);
-        panel("Evidence");
-        $("article").append(pretty(r.locator || a.metadata));
-        if (a.content_base64) {
-          const data = Uint8Array.from(atob(a.content_base64), (x) =>
-            x.charCodeAt(0),
-          );
-          const link = el("a", "Download version");
-          link.download = a.metadata.name || a.id;
-          link.href = URL.createObjectURL(new Blob([data]));
-          $("article").append(link);
-          if (!new TextDecoder().decode(data.slice(0, 2000)).includes("\0"))
-            $("article").append(pretty(new TextDecoder().decode(data)));
-        }
-        return;
-      }
-      if (r.kind === "user") {
-        panel("Member");
-        $("article").append(
-          pretty((await api("users")).find((x) => x.id === r.id)),
-        );
-        return;
-      }
-      navigate(r.id, r.event_id);
-    },
+function setRail(collapsed) {
+  $("nav").classList.toggle("rail", collapsed);
+  const b = $("#collapse");
+  b.textContent = collapsed ? "›" : "‹";
+  b.title = collapsed ? "Expand navigation" : "Collapse navigation";
+  b.setAttribute("aria-label", b.title);
+  b.setAttribute("aria-expanded", String(!collapsed));
+}
+setRail(false);
+try {
+  setRail(localStorage.getItem("commons.rail") === "1");
+} catch {}
+$("#collapse").onclick = () => {
+  const collapsed = !$("nav").classList.contains("rail");
+  setRail(collapsed);
+  try {
+    localStorage.setItem("commons.rail", collapsed ? "1" : "0");
+  } catch {}
+};
+const words = (s) => cap(String(s).replaceAll("_", " "));
+function badge(k) {
+  const tag = el(
+    "b",
+    (icons[k] || "·") + " " + k.slice(0, 3).toUpperCase(),
+    "badge",
   );
+  tag.dataset.type = k;
+  tag.title = words(k);
+  tag.setAttribute("aria-label", tag.title);
+  return tag;
+}
+async function copyValue(value, message) {
+  try {
+    await navigator.clipboard.writeText(value);
+    notice(message);
+  } catch {
+    notice("Could not copy. " + value);
+  }
+}
+function identifier(id) {
+  const b = button(
+    "ID: " + id.slice(0, 5),
+    () => copyValue(id, "Full ID copied"),
+    "identifier",
+  );
+  b.title = "Copy full ID " + id;
+  b.setAttribute("aria-label", b.title);
+  return b;
+}
+function recordLink(r, title) {
+  const link = el("a", title, "record");
+  link.href =
+    "#" + r.id + (r.event_id ? "/" + encodeURIComponent(r.event_id) : "");
+  link.title = title;
+  return link;
+}
+function modelName(model) {
+  // Older captures stored the provider and model as a JSON string.
+  if (typeof model === "string" && model.trimStart().startsWith("{")) {
+    try {
+      return JSON.parse(model).id || model;
+    } catch {}
+  }
+  return model;
+}
+function objectRow(o) {
+  const line = el("div", null, "row object");
+  line.dataset.id = o.id;
+  const a = recordLink(o, o.title);
+  if (o.description) a.append(el("em", "  " + o.description));
+  line.append(badge(o.kind), identifier(o.id), a);
+  for (const value of [
+    o.agent || o.fields?.status,
+    o.synced_at && new Date(o.synced_at).toLocaleDateString(),
+  ]) {
+    if (value) line.append(el("small", value));
+  }
+  return line;
+}
+function disclosure(name) {
+  const box = el("details", null, "fold");
+  const head = el("summary");
+  head.append(el("span", name));
+  box.append(head);
+  return box;
+}
+function fileView(a, current = false, locator) {
+  const box = disclosure(
+    a.metadata?.title || a.metadata?.name || words(a.kind),
+  );
+  box
+    .querySelector("summary")
+    .append(
+      el(
+        "small",
+        current
+          ? "Current capture"
+          : [a.metadata?.media_type, a.state].filter(Boolean).join(" · "),
+      ),
+    );
+  const content = el("div");
+  box.append(content);
+  let url;
+  box.ontoggle = async () => {
+    if (url) URL.revokeObjectURL(url);
+    content.replaceChildren();
+    if (!box.open) return;
+    content.textContent = "Loading…";
+    try {
+      const file = await api("artifacts/" + a.id);
+      if (!box.open || !box.isConnected) return;
+      content.replaceChildren(identifier(a.id));
+      if (locator) content.append(pretty(locator));
+      if (file.content_base64 == null) {
+        content.append(el("p", "No file content available."));
+        return;
+      }
+      const data = Uint8Array.from(atob(file.content_base64), (x) =>
+        x.charCodeAt(0),
+      );
+      const link = el("a", "Download", "download");
+      link.download = file.metadata.name || file.metadata.title || file.id;
+      link.href = url = URL.createObjectURL(new Blob([data]));
+      content.append(link);
+      if (
+        /^text\/|^application\/(json|xml)/.test(file.metadata.media_type) ||
+        file.kind === "source_text"
+      )
+        content.append(pretty(new TextDecoder().decode(data)));
+    } catch (e) {
+      content.textContent = e.message;
+    }
+  };
+  return box;
+}
+function endpoint(l, side) {
+  const ref = l[side + "_ref"],
+    meta = l[side + "_label"];
+  const kind = ref.kind === "span" ? "span" : meta?.kind || ref.kind;
+  const title = meta?.title || words(kind);
+  return { ref, kind, title };
+}
+function destination({ ref, kind, title }) {
+  if (kind === "artifact")
+    return button(
+      title,
+      () => {
+        const box = fileView(
+          { id: ref.id, metadata: { title } },
+          false,
+          ref.locator,
+        );
+        panel("Evidence");
+        $("article").append(box);
+        box.open = true;
+      },
+      "record",
+    );
+  if (kind === "user")
+    return button(
+      title,
+      async () => {
+        const user = (await api("users")).find((x) => x.id === ref.id);
+        if (user) openMember(user);
+      },
+      "record",
+    );
+  return recordLink(ref, title);
+}
+function connectionRow(l, side, showRelation = true) {
+  const { ref, kind, title } = endpoint(l, side);
+  const line = el("div", null, "row object");
+  line.append(
+    badge(kind),
+    identifier(ref.id),
+    destination({ ref, kind, title }),
+  );
+  if (showRelation)
+    line.append(el("small", (side === "to" ? "→ " : "← ") + words(l.relation)));
+  if (l.explanation) {
+    const box = el("div"),
+      more = el("p", l.explanation, "explanation");
+    more.hidden = true;
+    const b = button("ⓘ", () => {
+      more.hidden = !more.hidden;
+      b.setAttribute("aria-expanded", String(!more.hidden));
+    });
+    b.title = "Connection details";
+    line.append(b);
+    box.append(line, more);
+    return box;
+  }
+  return line;
+}
+function connections(o) {
+  const wrap = el("div", null, "connections");
+  const head = el("div", null, "group");
+  head.append(el("h3", "Connections · " + o.links.length));
+  wrap.append(head);
+  if (!o.links.length) return wrap;
+  const graph = el("div", null, "graph");
+  const edges = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  edges.setAttribute("viewBox", "0 0 100 100");
+  edges.setAttribute("preserveAspectRatio", "none");
+  edges.setAttribute("aria-hidden", "true");
+  const center = el("strong", o.title);
+  center.title = o.title;
+  graph.append(edges, center);
+  const items = el("div");
+  const nodes = new Map();
+  for (const l of o.links) {
+    const side = l.from_ref.id === o.id ? "to" : "from";
+    const point = endpoint(l, side);
+    items.append(connectionRow(l, side));
+    const key = JSON.stringify([point.kind, point.ref.id, point.ref.event_id]);
+    if (!nodes.has(key)) nodes.set(key, point);
+  }
+  // Keep node titles readable on dense maps. The list includes all links.
+  const points = Array.from(nodes.values());
+  const pages = el("div", null, "map-pages");
+  function draw(start) {
+    const page = points.slice(start, start + 12);
+    graph.replaceChildren(edges, center);
+    edges.replaceChildren();
+    graph.style.height = Math.max(185, Math.ceil(page.length / 2) * 60) + "px";
+    for (const [i, point] of page.entries()) {
+      const right = i % 2,
+        count = right
+          ? Math.floor(page.length / 2)
+          : Math.ceil(page.length / 2);
+      const x = right ? 84 : 16,
+        y = ((Math.floor(i / 2) + 0.5) * 100) / count;
+      const line = document.createElementNS(edges.namespaceURI, "line");
+      for (const [k, v] of Object.entries({ x1: 50, y1: 50, x2: x, y2: y }))
+        line.setAttribute(k, v);
+      edges.append(line);
+      const node = destination(point);
+      node.prepend(badge(point.kind));
+      node.style.left = x + "%";
+      node.style.top = y + "%";
+      node.title = point.title;
+      graph.append(node);
+    }
+    if (points.length > 12) {
+      const prev = button("‹", () => draw(start - 12)),
+        next = button("›", () => draw(start + 12));
+      prev.title = "Previous nodes";
+      next.title = "Next nodes";
+      prev.disabled = start === 0;
+      next.disabled = start + 12 >= points.length;
+      pages.replaceChildren(
+        prev,
+        el(
+          "small",
+          start + 1 + "–" + (start + page.length) + " of " + points.length,
+        ),
+        next,
+      );
+    }
+  }
+  draw(0);
+  const toggle = button("Hide map", () => {
+    pages.hidden = graph.hidden = !graph.hidden;
+    toggle.textContent = graph.hidden ? "Show map" : "Hide map";
+  });
+  head.append(pages, toggle);
+  wrap.append(graph);
+  wrap.append(items);
+  return wrap;
+}
+function detailsPage(o, target) {
+  const bar = el("div", null, "group");
+  bar.append(badge(o.kind), identifier(o.id));
+  if (o.fields.review_state)
+    bar.append(el("small", words(o.fields.review_state)));
+  if (me.scope === "write") bar.append(button("Edit", () => edit(o)));
+  target.append(bar, el("h1", o.title, "headline"));
+  const facts = el("dl");
+  const current = o.fields.current_artifact_id;
+  const labels = {
+    source_kind: "Format",
+    canonical_uri: "URL",
+    published_at: "Published",
+    original_language: "Language",
+    original_media_type: "Media",
+  };
+  const extra = disclosure("More details"),
+    other = el("dl");
+  for (const key of new Set([
+    "source_kind",
+    "canonical_uri",
+    "byline",
+    "publisher",
+    "published_at",
+    ...Object.keys(o.fields),
+  ])) {
+    const v = o.fields[key];
+    if (
+      v == null ||
+      v === "" ||
+      ["review_state", "current_artifact_id"].includes(key)
+    )
+      continue;
+    const value = el("dd");
+    if (typeof v === "string" && /^https?:\/\//i.test(v)) {
+      const a = el("a", v);
+      a.href = v;
+      a.target = "_blank";
+      a.rel = "noopener noreferrer";
+      value.append(a);
+    } else if (typeof v === "object") value.append(pretty(v));
+    else if (["source_kind", "status", "priority"].includes(key))
+      value.textContent = words(v);
+    else
+      value.textContent =
+        key === "published_at" && /^\d{4}-\d\d-\d\dT/.test(v)
+          ? v.slice(0, 10)
+          : String(v);
+    value.title = String(v);
+    const dest =
+      typeof v === "object" || /precision|^original_|_id$/.test(key)
+        ? other
+        : facts;
+    dest.append(el("dt", labels[key] || words(key)), value);
+  }
+  if (facts.childElementCount) target.append(facts);
+  if (other.childElementCount) {
+    extra.append(other);
+    target.append(extra);
+  }
+  if (o.description) target.append(el("p", o.description, "description"));
+  if (o.body) target.append(el("div", o.body, "prose"));
+  if (o.artifacts.length) {
+    const files = disclosure("Files · " + o.artifacts.length);
+    for (const a of o.artifacts) files.append(fileView(a, a.id === current));
+    if (o.artifacts.some((a) => a.id === current)) {
+      const read = button(
+        "Read current capture",
+        () => {
+          files.open = true;
+          const box =
+            files.querySelectorAll("details")[
+              o.artifacts.findIndex((a) => a.id === current)
+            ];
+          box.open = true;
+          box.scrollIntoView({ block: "center" });
+        },
+        "read",
+      );
+      target.append(read);
+    }
+    target.append(files);
+  }
+  target.append(connections(o));
+  const history = disclosure("History");
+  history.ontoggle = async () => {
+    if (history.open && history.childElementCount === 1)
+      history.append(pretty(await api("history/" + o.id)));
+  };
+  target.append(history);
 }
 function memberForm() {
   panel("Add member");
@@ -266,6 +600,7 @@ async function list() {
   const route = ["links", "users", "overlay", "schema", "search"].includes(name)
     ? name
     : "objects";
+  if (route === "links") params.set("labels", "1");
   const data = await api(route + "?" + params);
   if (seq !== listEpoch) return;
   const out = $("#list");
@@ -279,13 +614,12 @@ async function list() {
     out.append(el("small", offset ? "End of list" : "No results"));
   for (const o of data) {
     if (name === "links") {
-      out.append(
-        refLink(
-          o.from_ref,
-          o.relation + " · " + (o.explanation || o.from_ref.kind),
-        ),
-        refLink(o.to_ref),
+      const pair = el("div", null, "pair");
+      pair.append(
+        connectionRow({ ...o, explanation: null }, "from", false),
+        connectionRow(o, "to"),
       );
+      out.append(pair);
       continue;
     }
     if (name === "users") {
@@ -301,17 +635,7 @@ async function list() {
       );
       continue;
     }
-    const b = row(
-      icons[o.kind] || "•",
-      o.title,
-      [
-        o.agent || o.fields?.status || o.kind,
-        o.synced_at && new Date(o.synced_at).toLocaleDateString(),
-      ],
-      () => navigate(o.id),
-    );
-    b.dataset.id = o.id;
-    out.append(b);
+    out.append(objectRow(o));
   }
   if (name !== "users")
     pager($("#pager"), offset, data.length, (x) => {
@@ -319,13 +643,27 @@ async function list() {
       list();
     });
 }
-function panel(title) {
+function resetPanel() {
+  for (const a of document.querySelectorAll("article a[download]"))
+    URL.revokeObjectURL(a.href);
+  $("main").classList.remove("reading");
+  $("#close").textContent = "×";
+}
+function panel(title, reading = false) {
+  resetPanel();
+  if (reading) {
+    $("main").classList.add("reading");
+    $("#close").textContent = "← " + $("section h1").textContent;
+  }
   $("aside").hidden = false;
   $("aside").scrollTop = 0;
   $("aside h2").textContent = title;
   $("article").replaceChildren();
 }
 function closePanel() {
+  resetPanel();
+  current = null;
+  document.querySelector(".row.selected")?.classList.remove("selected");
   epoch++;
   $("aside").hidden = true;
   history.replaceState(null, "", location.pathname);
@@ -400,10 +738,28 @@ function icon(role, failed) {
 }
 async function openItem(id, event, start = 0) {
   const seq = ++epoch,
-    o = await api("objects/" + id);
+    o = await api("objects/" + id + "?labels=1&limit=200");
+  while (o.links.length && o.links.length % 200 === 0 && seq === epoch) {
+    const page = await api(
+      "objects/" + id + "?labels=1&limit=200&offset=" + o.links.length,
+    );
+    if (!page.links.length) break;
+    o.links.push(...page.links);
+  }
   if (seq !== epoch) return;
+  if (
+    !current &&
+    !$("#find input").value &&
+    kind === "trace" &&
+    o.kind !== "trace"
+  ) {
+    kind = o.kind;
+    offset = 0;
+    list();
+  }
   current = o;
-  panel(o.title);
+  panel(o.title, o.kind !== "trace");
+  if (o.kind !== "trace") return detailsPage(o, $("article"));
   document
     .querySelectorAll(".row[data-id]")
     .forEach((b) => b.classList.toggle("selected", b.dataset.id === id));
@@ -428,11 +784,13 @@ async function openItem(id, event, start = 0) {
     );
     if (seq !== epoch) return;
     target.prepend(
+      identifier(id),
+      " ",
       el(
         "small",
         [
           r.agent,
-          r.model,
+          modelName(r.model),
           r.total_tokens == null
             ? "Tokens unknown"
             : r.total_tokens.toLocaleString() + " tokens",
@@ -514,46 +872,17 @@ async function openItem(id, event, start = 0) {
     };
     tab("Spans", show);
     show();
-  } else {
-    const show = () =>
-      body.append(
-        el("p", o.description),
-        pretty(o.body || ""),
-        pretty(o.fields),
-      );
-    tab("Details", show);
-    show();
   }
-  tab("Links · " + o.links.length, () => {
-    for (const l of o.links) {
-      const out = l.from_ref.id === id,
-        r = out ? l.to_ref : l.from_ref;
-      body.append(
-        refLink(
-          r,
-          (out ? "→ " : "← ") + l.relation + " · " + (l.explanation || r.kind),
-        ),
-      );
-    }
-  });
+  tab("Links · " + o.links.length, () => body.append(connections(o)));
   if (o.artifacts.length)
-    tab("Files", () =>
-      o.artifacts.forEach((a) =>
-        body.append(
-          refLink({ kind: "artifact", id: a.id }, a.kind + " · " + a.state),
-        ),
-      ),
-    );
+    tab("Files", () => o.artifacts.forEach((a) => body.append(fileView(a))));
   tab("History", async () => body.append(pretty(await api("history/" + id))));
   if (me.scope === "write") tab("Edit", () => edit(o));
 }
 $("#close").onclick = closePanel;
-$("#copy").onclick = () => navigator.clipboard.writeText(location.href);
+$("#copy").onclick = () => copyValue(location.href, "Link copied");
 $("#menu").onclick = () => $("nav").classList.toggle("open");
-$("#new").onclick = () =>
-  kind === "users"
-    ? memberForm()
-    : edit({ kind });
+$("#new").onclick = () => (kind === "users" ? memberForm() : edit({ kind }));
 $("#find").onsubmit = (e) => {
   e.preventDefault();
   offset = 0;
@@ -568,7 +897,9 @@ window.onkeydown = (e) => {
   if (e.key === "Escape") closePanel();
 };
 // Clear any key left in this tab by the previous release.
-try { sessionStorage.removeItem("engine"); } catch {}
+try {
+  sessionStorage.removeItem("engine");
+} catch {}
 start().catch((error) => {
   $("#list").textContent = error.message || "Workspace unavailable";
 });

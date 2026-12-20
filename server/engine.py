@@ -565,6 +565,29 @@ def authenticated(c, request):
     return user
 
 
+def label_links(c, links):
+    """Resolve one page in bulk, without fetching file contents or trace events."""
+    if not links:
+        return
+    ids = list({link[side]["id"] for link in links for side in ("from_ref", "to_ref")})
+    records = rows(
+        c,
+        """SELECT id, 'object' AS family, kind, title FROM visible WHERE id=ANY(%s::uuid[])
+        UNION ALL SELECT id, 'user', 'user', coalesce(profile->>'display_name', name)
+            FROM users WHERE id=ANY(%s::uuid[])
+        UNION ALL SELECT a.id, 'artifact', 'artifact', coalesce(a.metadata->>'title', a.kind)
+            FROM artifacts a JOIN visible o ON o.id=a.object_id WHERE a.id=ANY(%s::uuid[])""",
+        (ids,) * 3,
+    )
+    labels = {(r["family"], str(r["id"])): dict(kind=r["kind"], title=r["title"])
+              for r in records}
+    for link in links:
+        for side in ("from", "to"):
+            ref = link[side + "_ref"]
+            family = "object" if ref["kind"] == "span" else ref["kind"]
+            link[side + "_label"] = labels.get((family, ref["id"]))
+
+
 def read(c, actor, path, q):
     limit = max(1, min(int(q.get("limit", "50")), 200))
     offset = max(0, int(q.get("offset", "0")))
@@ -644,11 +667,11 @@ def read(c, actor, path, q):
           contributor,agent,model,total_tokens,synced_at FROM visible o LEFT JOIN runs r ON r.trace_id=o.id
           WHERE (%s::text IS NULL OR kind=%s)"""
         if search:
-            sql += """ AND (to_tsvector('simple',title||' '||description||' '||coalesce(body,'')) @@
+            sql += """ AND (starts_with(o.id::text,lower(%s)) OR to_tsvector('simple',title||' '||description||' '||coalesce(body,'')) @@
                 plainto_tsquery('simple',%s) OR strpos(lower(title),lower(%s))>0 OR EXISTS(
                 SELECT 1 FROM jsonb_array_elements(r.events) e WHERE e->>'role'<>'execution'
                 AND strpos(lower(e->>'content'),lower(%s))>0))"""
-            params.extend([search] * 3)
+            params.extend([search if len(search) >= 5 else None, search, search, search])
         if kind == "trace" and q.get("background") != "all":
             sql += (
                 " AND coalesce(o.fields->>'trace_type','') "
@@ -667,11 +690,14 @@ def read(c, actor, path, q):
             params + [limit, offset],
         )
     if path == "links":
-        return rows(
+        links = rows(
             c,
             "SELECT * FROM visible_links ORDER BY id LIMIT %s OFFSET %s",
             (limit, offset),
         )
+        if q.get("labels") == "1":
+            label_links(c, links)
+        return links
     route, _, key = path.partition("/")
     check(
         key and route in ("history", "objects", "runs", "artifacts"),
@@ -720,6 +746,8 @@ def read(c, actor, path, q):
             "SELECT * FROM visible_links WHERE from_ref->>'id'=%s OR to_ref->>'id'=%s ORDER BY id LIMIT %s OFFSET %s",
             (key, key, limit, offset),
         )
+        if q.get("labels") == "1":
+            label_links(c, o["links"])
         o["artifacts"] = rows(
             c, "SELECT * FROM artifacts WHERE object_id=%s ORDER BY id", (key,)
         )

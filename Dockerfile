@@ -6,5 +6,6 @@ RUN pip install --no-cache-dir -r engine-requirements.txt && mkdir /files && cho
 COPY server/ server/
 COPY src/ src/
 COPY overlay/ overlay/
+RUN chmod -R a+rX server src overlay
 USER 10001
 CMD ["sh","-c","python -m server.engine init && unset CFQ_KEYS && exec python -m server.engine serve"]
