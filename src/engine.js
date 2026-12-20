@@ -122,8 +122,9 @@ async function start() {
     b.dataset.kind = k;
     $("#types").append(b);
   }
+  if (location.hash.startsWith("#schema/")) kind = "schema";
   await list();
-  follow();
+  if (kind !== "schema") follow();
 }
 function pager(node, start, count, go, more = count === 50) {
   node.replaceChildren();
@@ -575,9 +576,235 @@ async function openMember(member) {
     ),
   );
 }
+// Descriptions and navigation only. Column definitions come from the live catalog.
+const catalogGuide = {
+  objects: [
+    "One record per trace, source, note or other workspace item. The fields column holds the extra details for each type.",
+    "runs",
+    "links",
+    "artifacts",
+  ],
+  runs: [
+    "One recording per trace, including the ordered events, model and token count. Includes background jobs.",
+    "traces",
+    "spans",
+  ],
+  links: [
+    "One relationship between two records, spans, files or people.",
+    "objects",
+    "spans",
+    "artifacts",
+    "users",
+  ],
+  artifacts: [
+    "One version of a file or capture attached to an object.",
+    "objects",
+  ],
+  users: ["People and agents in the workspace.", "credentials", "changes"],
+  changes: [
+    "Who changed a record, what changed and when.",
+    "object_history",
+    "users",
+  ],
+  credentials: ["Access keys, their permissions and expiry dates.", "users"],
+  request_receipts: [
+    "Saved request IDs and results that prevent duplicate writes.",
+    "users",
+  ],
+  traces: [
+    "One row per conversation with its transcript, model and token count. Excludes background jobs.",
+    "spans",
+    "conversation_runs",
+    "notes",
+  ],
+  spans: [
+    "One row per message, tool call or result in conversation order. Execution telemetry is excluded.",
+    "traces",
+    "conversation_runs",
+  ],
+  conversation_runs: [
+    "Conversation recordings with their workspace fields, excluding background jobs.",
+    "runs",
+    "visible",
+  ],
+  notes: [
+    "Notes associated with traces by the older importer. Current notes live in objects.",
+    "objects",
+  ],
+  object_history: [
+    "The current record with its first and latest edit details.",
+    "objects",
+    "changes",
+  ],
+  visible: [
+    "Current objects, excluding deleted and historical records.",
+    "objects",
+  ],
+  visible_links: [
+    "Connections whose endpoints are still visible.",
+    "links",
+    "visible",
+  ],
+};
+function schemaBrowser(out, catalog) {
+  const order = [...Object.keys(catalogGuide), ...catalog.map((t) => t.name)];
+  const entries = catalog
+    .map((t) => ({ ...t, key: t.name, group: t.kind + "s" }))
+    .sort((a, b) => order.indexOf(a.key) - order.indexOf(b.key));
+  for (const [type, fields] of Object.entries(config.types)) {
+    entries.push({
+      key: "type/" + type,
+      name: cap(type),
+      kind: "Object type",
+      group: "Object types",
+      columns: Object.entries({ ...fields, review_state: "text" }).map(
+        ([name, type]) => ({
+          name,
+          type,
+          target: type === "user" ? "users.id" : null,
+        }),
+      ),
+    });
+  }
+  const index = el("div", null, "schema-index");
+  const select = el("select");
+  select.setAttribute("aria-label", "Schema item");
+  const detail = el("div", null, "schema-detail");
+  const layout = el("div", null, "schema-browser");
+  layout.append(index, select, detail);
+  out.append(layout);
+  const search = $("#find input");
+  const href = (key) => "#schema/" + key;
+  const link = (key, name = key) => {
+    const a = el("a", name);
+    a.href = href(key);
+    return a;
+  };
+  function show(item, query) {
+    detail.replaceChildren();
+    if (!item) {
+      detail.append(
+        el("p", "No matching tables, views or fields."),
+        button("Clear search", () => {
+          search.value = "";
+          render();
+          search.focus();
+        }),
+      );
+      return;
+    }
+    const custom = item.kind === "Object type";
+    const [description, ...related] = custom
+      ? [
+          "Extra fields for " +
+            item.name.toLowerCase() +
+            " records, stored in objects.fields. Shared columns such as title and description are in objects.",
+          "objects",
+        ]
+      : catalogGuide[item.key] || [];
+    const heading = el("div", null, "group");
+    heading.append(el("h2", item.name), el("small", item.kind));
+    detail.append(heading);
+    if (description) detail.append(el("p", description));
+    const table = el("table");
+    const head = table.createTHead().insertRow();
+    for (const name of [
+      custom ? "Field" : "Column",
+      "Type",
+      item.kind === "Table" ? "Constraint" : "",
+      "References",
+    ]) {
+      if (name) head.append(el("th", name));
+    }
+    const body = table.createTBody();
+    for (const c of item.columns) {
+      const row = body.insertRow();
+      if (query && c.name.toLowerCase().includes(query))
+        row.className = "match";
+      row.insertCell().textContent = c.name;
+      row.insertCell().textContent = c.type;
+      if (item.kind === "Table")
+        row.insertCell().textContent = c.primary
+          ? "Primary key"
+          : c.nullable
+            ? "Optional"
+            : "Required";
+      const reference = row.insertCell();
+      reference.className = "reference";
+      if (c.target) reference.append(link(c.target.split(".")[0], c.target));
+    }
+    if (!item.columns.some((c) => c.target)) {
+      for (const row of table.rows) row.lastElementChild.remove();
+    }
+    detail.append(table);
+    if (related.length) {
+      const links = el("div", null, "schema-related");
+      links.append(el("small", "Related"));
+      for (const key of related) links.append(link(key));
+      detail.append(links);
+    }
+    if (item.key === "objects") {
+      const types = el("div", null, "schema-related");
+      types.append(el("small", "Fields by type"));
+      for (const t of entries.filter((e) => e.kind === "Object type"))
+        types.append(link(t.key, t.name));
+      detail.append(types);
+    }
+  }
+  function render() {
+    const query = search.value.trim().toLowerCase().replaceAll(" ", "_");
+    const results = entries.filter(
+      (t) =>
+        t.name.toLowerCase().includes(query) ||
+        t.columns.some((c) => c.name.toLowerCase().includes(query)),
+    );
+    const selected =
+      results.find((t) => href(t.key) === location.hash) || results[0];
+    index.replaceChildren();
+    select.replaceChildren();
+    select.hidden = !selected;
+    for (const group of ["Tables", "Views", "Object types"]) {
+      const list = results.filter((t) => t.group === group);
+      if (!list.length) continue;
+      const opts = el("optgroup");
+      opts.label = group;
+      select.append(opts);
+      index.append(el("h3", group));
+      for (const t of list) {
+        const a = link(t.key, t.name);
+        if (t === selected) a.setAttribute("aria-current", "page");
+        index.append(a);
+        opts.append(new Option(t.name, t.key, false, t === selected));
+      }
+    }
+    if (selected && query && href(selected.key) !== location.hash)
+      history.replaceState(null, "", href(selected.key));
+    show(selected, query);
+    $("section").scrollTop = 0;
+    index.querySelector("[aria-current]")?.scrollIntoView({ block: "nearest" });
+  }
+  select.onchange = () => (location.hash = href(select.value));
+  layout.onclick = (e) => {
+    const a = e.target.closest("a");
+    if (a && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) {
+      if (detail.contains(a)) search.value = "";
+      if (a.hash === location.hash) render();
+    }
+  };
+  search.oninput = render;
+  render();
+  return render;
+}
+
+let renderSchema;
 async function list() {
   const seq = ++listEpoch;
-  const q = $("#find input").value.trim();
+  renderSchema = null;
+  const input = $("#find input");
+  input.oninput = null;
+  input.placeholder =
+    kind === "schema" ? "Find a table, view or field" : "Search the workspace";
+  const q = kind === "schema" ? "" : input.value.trim();
   const name = q ? "search" : kind;
   document
     .querySelectorAll("#types button")
@@ -606,7 +833,12 @@ async function list() {
   const out = $("#list");
   out.replaceChildren();
   $("#pager").replaceChildren();
-  if (name === "overlay" || name === "schema") {
+  if (name === "schema") {
+    if (!location.hash) history.replaceState(null, "", "#schema/objects");
+    renderSchema = schemaBrowser(out, data);
+    return;
+  }
+  if (name === "overlay") {
     out.append(pretty(data));
     return;
   }
@@ -673,6 +905,22 @@ function navigate(id, event) {
   if (current?.id === id && !event) follow();
 }
 function follow() {
+  if (location.hash.startsWith("#schema/")) {
+    if (renderSchema) return renderSchema();
+    resetPanel();
+    $("aside").hidden = true;
+    epoch++;
+    current = null;
+    kind = "schema";
+    offset = 0;
+    $("#find input").value = "";
+    return list();
+  }
+  if (kind === "schema") {
+    kind = "trace";
+    $("#find input").value = "";
+    list();
+  }
   const [id, event] = location.hash.slice(1).split("/");
   if (id) openItem(id, event && decodeURIComponent(event));
   else closePanel();
@@ -885,16 +1133,18 @@ $("#menu").onclick = () => $("nav").classList.toggle("open");
 $("#new").onclick = () => (kind === "users" ? memberForm() : edit({ kind }));
 $("#find").onsubmit = (e) => {
   e.preventDefault();
+  if (kind === "schema") return renderSchema?.();
   offset = 0;
   list();
 };
 $("#find input").onsearch = () => {
+  if (kind === "schema") return renderSchema?.();
   offset = 0;
   list();
 };
 window.onhashchange = follow;
 window.onkeydown = (e) => {
-  if (e.key === "Escape") closePanel();
+  if (e.key === "Escape" && !$("aside").hidden) closePanel();
 };
 // Clear any key left in this tab by the previous release.
 try {
