@@ -19,3 +19,15 @@ Keep the previous installation and its volumes until a restored copy passes the 
 - One workspace is shared across all readers. A project label does not restrict access. Use new installation-specific credentials. No automated migration or background service is installed on the host.
 
 The release archive excludes local settings, imported workspace data, model weights and build outputs.
+
+### Docker has run out of networks
+
+If Docker says "all predefined address pools have been fully subnetted", choose an unused private subnet that does not overlap your host, VPN or Docker networks. Add it to the installation’s `compose.override.yaml` and repeat the start command. The subnet below is an example.
+
+```yaml
+networks:
+  default:
+    ipam:
+      config:
+        - subnet: 10.209.241.0/28
+```
