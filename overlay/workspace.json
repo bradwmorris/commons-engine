@@ -1,5 +1,5 @@
 {
-  "name":"Commons Engine",
+  "name":"Commons",
   "types":{
     "trace":{"project":"text","trace_type":"text","stage":"text","pinned_at":"text"},
     "note":{"intent":"text","happened_at":"text"},

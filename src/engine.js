@@ -12,6 +12,26 @@ function button(text, fn, cls) {
   b.onclick = fn;
   return b;
 }
+const systemDark = window.matchMedia("(prefers-color-scheme: dark)");
+let preferredMode;
+try {
+  preferredMode = localStorage.getItem("commons.appearance");
+} catch {}
+function applyMode() {
+  const dark = preferredMode ? preferredMode === "dark" : systemDark.matches;
+  document.documentElement.dataset.mode = dark ? "dark" : "light";
+  $("#appearance span").textContent = dark ? "Light mode" : "Dark mode";
+}
+$("#appearance").onclick = () => {
+  preferredMode = document.documentElement.dataset.mode === "dark" ? "light" : "dark";
+  try {
+    localStorage.setItem("commons.appearance", preferredMode);
+  } catch {}
+  applyMode();
+};
+systemDark.addEventListener("change", applyMode);
+applyMode();
+
 let timer;
 function notice(msg) {
   const a = $("[role=alert]");
@@ -71,7 +91,7 @@ async function start() {
   me = await api("me");
   config = await api("overlay");
   $("#brand").textContent = config.name;
-  document.body.style.setProperty("--accent", config.theme);
+  document.body.style.setProperty("--brand-color", config.theme);
   $("#types").replaceChildren();
   for (const k of [
     ...Object.keys(config.types),
@@ -229,14 +249,13 @@ async function list() {
     .querySelectorAll("#types button")
     .forEach((b) => b.classList.toggle("active", b.dataset.kind === name));
   $("h1").textContent = label(name);
-  $("#new").textContent = name === "trace" ? "＋ Note" : "＋ New";
   $("#new").hidden =
+    name === "trace" ||
     (!(name in config.types) && !(name === "users" && me.role === "owner")) ||
     me.scope !== "write";
   let params = new URLSearchParams({
     offset,
     q,
-    semantic: $("#find [type=checkbox]").checked ? "1" : "0",
   });
   if (!q && name in config.types) params.set("kind", name);
   if (!q && name === "background") {
@@ -534,7 +553,7 @@ $("#menu").onclick = () => $("nav").classList.toggle("open");
 $("#new").onclick = () =>
   kind === "users"
     ? memberForm()
-    : edit({ kind: kind === "trace" ? "note" : kind });
+    : edit({ kind });
 $("#find").onsubmit = (e) => {
   e.preventDefault();
   offset = 0;
