@@ -27,19 +27,22 @@ body {
 }
 [data-mode="dark"] body {
   color-scheme: dark;
-  --accent: color-mix(in srgb, var(--brand-color, #36574b) 35%, #d5fce1);
+  --accent: var(
+    --workspace-accent,
+    color-mix(in srgb, var(--brand-color, #36574b) 35%, #d5fce1)
+  );
   --on-accent: #122018;
-  --ink: #e6eae7;
-  --canvas: #161918;
-  --rail: #121513;
-  --edge: #353b38;
-  --hover: #242d28;
-  --nav: #bdc6bf;
-  --active: #25342c;
-  --input: #404842;
-  --muted: #a0aca4;
-  --agent-bg: #23392d;
-  --agent: #9bd5af;
+  --ink: var(--workspace-ink, #e6eae7);
+  --canvas: var(--workspace-canvas, #161918);
+  --rail: var(--workspace-rail, #121513);
+  --edge: var(--workspace-edge, #353b38);
+  --hover: var(--workspace-hover, #242d28);
+  --nav: var(--workspace-nav, #bdc6bf);
+  --active: var(--workspace-active, #25342c);
+  --input: var(--workspace-input, #404842);
+  --muted: var(--workspace-muted, #a0aca4);
+  --agent-bg: var(--workspace-agent-bg, #23392d);
+  --agent: var(--workspace-agent, #9bd5af);
   --human-bg: #223447;
   --human: #a5c7f5;
   --tool-bg: #3c3121;
@@ -48,9 +51,9 @@ body {
   --result: #c5b6f2;
   --error-bg: #442824;
   --error: #ffad99;
-  --block: #202522;
-  --expanded: #252b28;
-  --line: #2c322e;
+  --block: var(--workspace-block, #202522);
+  --expanded: var(--workspace-expanded, #252b28);
+  --line: var(--workspace-line, #2c322e);
 }
 * {
   box-sizing: border-box;
@@ -365,9 +368,9 @@ body {
   --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
 [data-mode="dark"] body {
-  --canvas: #101612;
-  --rail: #0a0f0c;
-  --line: #222d26;
+  --canvas: var(--workspace-canvas, #101612);
+  --rail: var(--workspace-rail, #0a0f0c);
+  --line: var(--workspace-line, #222d26);
 }
 .brand-row {
   margin: 0 0 18px 10px;
@@ -913,4 +916,48 @@ dd {
   .schema-detail .reference a:before {
     content: "→ ";
   }
+}
+
+body.monospace {
+  font-family: var(--mono);
+  font-size: 13px;
+}
+body.monospace .headline {
+  letter-spacing: -0.045em;
+}
+body.monospace .row .record {
+  font-size: 12px;
+}
+body.monospace #types button {
+  font-size: 12px;
+}
+body.monospace nav:not(.rail) {
+  width: 212px;
+}
+body.monospace .brand-row {
+  font-size: 15px;
+}
+.overlay-view {
+  max-width: 800px;
+  margin: 32px auto;
+}
+.overlay-view h2 {
+  font-size: 24px;
+}
+.overlay-group {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 19px;
+  row-gap: 8px;
+  padding: 22px 0;
+  border-bottom: 1px solid var(--line);
+}
+.overlay-group h3 {
+  width: 100%;
+  font-size: 12px;
+  color: var(--muted);
+  margin-bottom: 5px;
+}
+.overlay-group a {
+  color: var(--accent);
 }

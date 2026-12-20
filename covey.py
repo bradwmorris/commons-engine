@@ -8,6 +8,7 @@ import sys
 import time
 import urllib.request
 from contextlib import closing
+from pathlib import Path
 from urllib.parse import urlsplit
 
 from adapters import normalize
@@ -123,6 +124,42 @@ def query(sql):
         return rows
 
 
+def guide_paths(root):
+    """Expose only operating guides under the explicitly configured checkout."""
+    paths = {}
+    for pattern in (
+        "AGENTS.md",
+        "docs/*.md",
+        "projects/*/AGENTS.md",
+        "workflows/*.md",
+        "projects/*/workflows/*.md",
+        "skills/*/SKILL.md",
+        "projects/*/skills/*/SKILL.md",
+    ):
+        for path in root.glob(pattern):
+            if path.is_file() and path.resolve() == path:
+                paths[path.relative_to(root).as_posix()] = path
+    return paths
+
+
+def read_guide(path=None):
+    root = Path(os.environ["ENGINE_GUIDE_ROOT"]).resolve()
+    paths = guide_paths(root)
+    if path is None:
+        return json.dumps(sorted(paths))
+    if path not in paths:
+        raise ValueError("Unknown guide")
+    return paths[path].read_text(encoding="utf8")
+
+
+def verify_guide_root():
+    root = Path(os.environ["ENGINE_GUIDE_ROOT"]).resolve()
+    config = json.loads((root / "config/workspace.json").read_text())
+    workspace = config.get("workspace_id")
+    if not workspace or request(path="/overlay").get("workspace_id") != workspace:
+        raise ValueError("Workspace and guide root do not match")
+
+
 def rpc(line):
     msg = json.loads(line)
     if "id" not in msg:
@@ -180,6 +217,18 @@ def rpc(line):
                 },
             ]
         }
+        if os.getenv("ENGINE_GUIDE_ROOT"):
+            result["tools"].append(
+                {
+                    "name": "read_guide",
+                    "description": "List the workspace's local guides, or read an exact indexed path. Start with AGENTS.md and docs/commons-engine.md.",
+                    "inputSchema": {
+                        "type": "object",
+                        "properties": {"path": {"type": "string"}},
+                        "additionalProperties": False,
+                    },
+                }
+            )
     elif method == "tools/call":
         try:
             if params["name"] in ("read_workspace", "write_workspace"):
@@ -202,6 +251,8 @@ def rpc(line):
                 if not path.startswith("/") or path.startswith("//"):
                     raise ValueError("Invalid path")
                 value = json.dumps(request(data, path, args.get("key")))
+            elif params["name"] == "read_guide" and os.getenv("ENGINE_GUIDE_ROOT"):
+                value = read_guide(params.get("arguments", {}).get("path"))
             elif params["name"] == "schema":
                 value = SCHEMA + HELP
             elif params["name"] == "query":
@@ -233,6 +284,8 @@ def main():
     )
     args = parser.parse_args()
     if args.cmd == "mcp":
+        if os.getenv("ENGINE_GUIDE_ROOT"):
+            verify_guide_root()
         for line in sys.stdin:
             try:
                 result = rpc(line)

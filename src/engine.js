@@ -13,12 +13,14 @@ function button(text, fn, cls) {
   return b;
 }
 const systemDark = window.matchMedia("(prefers-color-scheme: dark)");
-let preferredMode;
+let preferredMode, workspaceAppearance;
 try {
   preferredMode = localStorage.getItem("commons.appearance");
 } catch {}
 function applyMode() {
-  const dark = preferredMode ? preferredMode === "dark" : systemDark.matches;
+  const dark = preferredMode
+    ? preferredMode === "dark"
+    : Boolean(workspaceAppearance || systemDark.matches);
   document.documentElement.dataset.mode = dark ? "dark" : "light";
   $("#appearance").title = $("#appearance span").textContent = dark
     ? "Light mode"
@@ -85,16 +87,45 @@ const label = (k) =>
   ({
     entity: "Entities",
     users: "People & agents",
-    overlay: "Inventory",
+    overlay: "Overlay",
     schema: "Schema",
     links: "Connections",
     background: "Background jobs",
     inbox: "Inbox",
     search: "Search",
   })[k] || cap(k) + "s";
+function applyWorkspace(config) {
+  document.title = config.workspace
+    ? config.workspace + " · Commons"
+    : "Commons Engine";
+  const palette = config.appearance;
+  if (!palette) return;
+  const tokens = {
+    background: ["rail"],
+    surface: ["canvas"],
+    raised: ["block", "expanded"],
+    hover: ["hover"],
+    selected: ["active", "agent-bg"],
+    border: ["edge", "input", "line"],
+    foreground: ["ink"],
+    secondary: ["nav"],
+    muted: ["muted"],
+    accent: ["accent", "agent"],
+  };
+  const style = document.body.style;
+  for (const [key, names] of Object.entries(tokens)) {
+    const color = palette[key];
+    if (typeof color !== "string" || !/^#[0-9a-f]{6}$/i.test(color)) continue;
+    for (const name of names) style.setProperty("--workspace-" + name, color);
+  }
+  if (palette.font === "mono") document.body.classList.add("monospace");
+  workspaceAppearance = palette;
+  applyMode();
+}
 async function start() {
   me = await api("me");
   config = await api("overlay");
+  applyWorkspace(config);
   $("#brand").textContent = config.name;
   if (me.scope === "read") {
     const status = el("span", "Read only");
@@ -127,9 +158,10 @@ async function start() {
     b.dataset.kind = k;
     $("#types").append(b);
   }
+  if (location.hash === "#overlay") kind = "overlay";
   if (location.hash.startsWith("#schema/")) kind = "schema";
   await list();
-  if (kind !== "schema") follow();
+  if (kind !== "schema" && kind !== "overlay") follow();
 }
 function pager(node, start, count, go, more = count === 50) {
   node.replaceChildren();
@@ -815,6 +847,28 @@ function schemaBrowser(out, catalog) {
   return render;
 }
 
+function showOverlay(out, data) {
+  const view = el("div", null, "overlay-view");
+  view.append(el("h2", data.workspace || data.name));
+  for (const [name, values] of [
+    ["Projects", data.projects || []],
+    ["Object types", Object.keys(data.types)],
+    ["Relationships", data.relations || []],
+  ]) {
+    const group = el("div", null, "overlay-group");
+    group.append(el("h3", name));
+    for (const key of values) {
+      const part = el(name === "Object types" ? "a" : "span", words(key));
+      if (part.tagName === "A") part.href = "#schema/type/" + key;
+      group.append(part);
+    }
+    view.append(group);
+  }
+  const raw = disclosure("Configuration");
+  raw.append(pretty(data));
+  view.append(raw);
+  out.append(view);
+}
 let renderSchema;
 async function list() {
   const seq = ++listEpoch;
@@ -858,7 +912,8 @@ async function list() {
     return;
   }
   if (name === "overlay") {
-    out.append(pretty(data));
+    if (!location.hash) history.replaceState(null, "", "#overlay");
+    showOverlay(out, data);
     return;
   }
   if (!data.length)
@@ -924,13 +979,13 @@ function navigate(id, event) {
   if (current?.id === id && !event) follow();
 }
 function follow() {
-  if (location.hash.startsWith("#schema/")) {
-    if (renderSchema) return renderSchema();
+  if (location.hash.startsWith("#schema/") || location.hash === "#overlay") {
+    if (renderSchema && location.hash !== "#overlay") return renderSchema();
     resetPanel();
     $("aside").hidden = true;
     epoch++;
     current = null;
-    kind = "schema";
+    kind = location.hash === "#overlay" ? "overlay" : "schema";
     offset = 0;
     $("#find input").value = "";
     return list();

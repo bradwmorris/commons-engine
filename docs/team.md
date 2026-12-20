@@ -46,7 +46,13 @@ Capture uses ENGINE_KEY or COVEY_WRITE_KEY. The Docker importer takes CFQ_IMPORT
 
 ## Change the overlay
 
-Edit overlay/workspace.json or mount your own private overlay directory. The starter data is fictional. Set the name, theme, projects, types and relations. A type maps fields to text, number, boolean or user. Add a type such as investment with a text thesis and number conviction. Keep the trace and note keys and the derived_from relation. Preserve populated keys across edits. Changes take effect on reload. Verify Inventory against the reviewed file before giving the agent its guidance. Removing a custom type keeps its existing records readable through Search. Restore its definition to edit those records. Only share reviewed guidance and inventory. The application does not install skills on the host.
+Edit the fictional starter in `overlay/workspace.json` or keep your own repository with `config/workspace.json`. Set `ENGINE_OVERLAY_DIR` in the Compose .env file to the absolute path of that config directory and recreate the API container. Compose mounts the directory read-only. Keep secrets outside it. Open **Overlay** at `/#overlay` and verify the active configuration.
+
+Use a stable `workspace_id` for the installation and edit `workspace` to change its display name. Define projects, types and relations. Fields support text, number, boolean, user and json. Keep the trace and note keys, the derived_from relation and any keys already in use. Removing a type keeps existing records searchable. Restore its definition to edit them.
+
+Set `appearance` in the JSON for custom colors. To reuse an existing palette, supply `COMMONS_APPEARANCE` as a JSON object via the API service’s private Compose `env_file` override. This replaces the file palette. Recreate the API container after changing environment settings.
+
+For a local agent, optionally set `ENGINE_GUIDE_ROOT` to the repository root containing `config/workspace.json` when launching the MCP client. It checks the workspace ID against the API before serving. Call `read_guide` without a path to list available guides, skills and workflows. Pass a listed path to read it. Review this material before sharing it. The application does not install skills on the host.
 
 ## Paged analytics reads
 

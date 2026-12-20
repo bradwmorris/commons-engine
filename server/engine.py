@@ -38,6 +38,11 @@ def overlay():
     path = OVERLAY if OVERLAY.exists() else ROOT / "overlay/workspace.json"
     data = json.loads(path.read_text())
     check("trace" in data["types"] and "note" in data["types"])
+    if palette := os.environ.get("COMMONS_APPEARANCE"):
+        settings = json.loads(palette)
+        check(isinstance(settings, dict), "Invalid workspace palette")
+        allowed = "background surface raised hover selected border foreground secondary muted accent font"
+        data["appearance"] = subset(settings, allowed)
     return data
 
 
