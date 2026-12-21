@@ -174,6 +174,50 @@ class Workflow(unittest.TestCase):
             os.utime(path, (1, 1))
             self.assertEqual(get("search?q=payment"), [])
 
+    def test_newest_first(self):
+        def ids(path):
+            r = self.client.get(path)
+            self.assertEqual(r.status_code, 200, r.text)
+            return [v["id"] for v in r.json()]
+
+        a, b, z = [
+            self.post("/objects", dict(kind="note", title=name))["id"]
+            for name in ("Alpha", "Beta", "Zulu")
+        ]
+        self.post("/objects/" + a, {"revision": 1, "body": "edited"})
+        self.assertEqual(ids("/objects?kind=note"), [z, b, a])
+        self.assertEqual(ids("/objects?limit=1&offset=1"), [b])
+        self.assertEqual(ids("/search?q=a"), [b, a])
+        doc = dict(
+            agent="codex", run_id="first", spans=[dict(role="user", content="one")]
+        )
+        first = self.post("/sync", doc)["trace_id"]
+        second = self.post("/sync", dict(doc, run_id="second"))["trace_id"]
+        doc["spans"].append(dict(role="assistant", content="two"))
+        self.post("/sync", doc)
+        self.assertEqual(ids("/objects?kind=trace"), [second, first])
+        links = [
+            self.post(
+                "/links",
+                dict(
+                    from_ref=engine.ref("object", a),
+                    relation="derived_from",
+                    to_ref=engine.ref("object", target),
+                ),
+            )["id"]
+            for target in (b, z)
+        ]
+        self.assertEqual(ids("/links"), links[::-1])
+        self.assertEqual(
+            [v["id"] for v in self.client.get("/objects/" + a).json()["links"]],
+            links[::-1],
+        )
+        people = [
+            self.post("/users", dict(kind="human", name=name))["id"]
+            for name in ("Amy", "Zoe")
+        ]
+        self.assertEqual(ids("/users")[:2], people[::-1])
+
     def test_history(self):
         doc = {
             "agent": "codex",

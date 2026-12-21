@@ -628,6 +628,22 @@ def display_title(record, names):
     return record
 
 
+# Use the first revision, as in object_history. Sort before paging and keep
+# records with no creation evidence last. An edit or re-sync is not an addition.
+FIRST_CHANGE = """(SELECT ch.occurred_at FROM changes ch
+    WHERE ch.target_ref->>'id'=item.id::text
+    ORDER BY ch.revision,ch.occurred_at LIMIT 1)"""
+NEWEST_FIRST = f" ORDER BY {FIRST_CHANGE} DESC NULLS LAST,item.id"
+NEWEST_PAGE = NEWEST_FIRST + " LIMIT %s OFFSET %s"
+
+
+# Imported members and attachments can have metadata but no change log.
+def imported_order(date_sql):
+    return f""" ORDER BY coalesce({FIRST_CHANGE},
+        CASE WHEN pg_input_is_valid({date_sql}, 'timestamptz')
+        THEN ({date_sql})::timestamptz END) DESC NULLS LAST,item.id"""
+
+
 def read(c, actor, path, q):
     limit = max(1, min(int(q.get("limit", "50")), 200))
     offset = max(0, int(q.get("offset", "0")))
@@ -638,7 +654,11 @@ def read(c, actor, path, q):
     if path == "overlay":
         return overlay()
     if path == "users":
-        return rows(c, "SELECT * FROM users ORDER BY name")
+        return rows(
+            c,
+            "SELECT * FROM users item"
+            + imported_order("profile#>>'{source,metadata,created_at}'"),
+        )
     if path == "credentials":
         check(actor["role"] == "owner", code=403)
         return rows(c, "SELECT id,user_id,scope,expires_at,revoked_at FROM credentials")
@@ -704,12 +724,12 @@ def read(c, actor, path, q):
     if path in ("objects", "search"):
         names = codex_titles() if kind in (None, "trace") else {}
         params = [kind, kind]
-        sql = """SELECT o.id,o.kind,o.title,o.description,o.fields,o.revision,
+        sql = f"""SELECT item.id,item.kind,item.title,item.description,item.fields,item.revision,
           CASE WHEN agent='codex' THEN r.run_id END AS _codex_id,
-          contributor,agent,model,total_tokens,synced_at FROM visible o LEFT JOIN runs r ON r.trace_id=o.id
+          {FIRST_CHANGE} AS created_at,contributor,agent,model,total_tokens,synced_at FROM visible item LEFT JOIN runs r ON r.trace_id=item.id
           WHERE (%s::text IS NULL OR kind=%s)"""
         if search:
-            sql += """ AND ((agent='codex' AND r.run_id=ANY(%s::text[])) OR starts_with(o.id::text,lower(%s)) OR to_tsvector('simple',title||' '||description||' '||coalesce(body,'')) @@
+            sql += """ AND ((agent='codex' AND r.run_id=ANY(%s::text[])) OR starts_with(item.id::text,lower(%s)) OR to_tsvector('simple',title||' '||description||' '||coalesce(body,'')) @@
                 plainto_tsquery('simple',%s) OR strpos(lower(title),lower(%s))>0 OR EXISTS(
                 SELECT 1 FROM jsonb_array_elements(r.events) e WHERE e->>'role'<>'execution'
                 AND strpos(lower(e->>'content'),lower(%s))>0))"""
@@ -724,26 +744,25 @@ def read(c, actor, path, q):
             )
         if kind == "trace" and q.get("background") != "all":
             sql += (
-                " AND coalesce(o.fields->>'trace_type','') "
+                " AND coalesce(item.fields->>'trace_type','') "
                 + ("=" if q.get("background") == "1" else "<>")
                 + " 'background'"
             )
         if q.get("inbox") == "1":
-            sql += " AND o.fields->>'review_state'='inbox'"
+            sql += " AND item.fields->>'review_state'='inbox'"
         if q.get("project"):
-            sql += " AND o.fields->>'project'=%s"
+            sql += " AND item.fields->>'project'=%s"
             params.append(q["project"])
         records = rows(
             c,
-            sql
-            + " ORDER BY (fields->>'pinned_at') DESC NULLS LAST,synced_at DESC NULLS LAST,title,id LIMIT %s OFFSET %s",
+            sql + " ORDER BY created_at DESC NULLS LAST,item.id LIMIT %s OFFSET %s",
             params + [limit, offset],
         )
         return [display_title(r, names) for r in records]
     if path == "links":
         links = rows(
             c,
-            "SELECT * FROM visible_links ORDER BY id LIMIT %s OFFSET %s",
+            "SELECT * FROM visible_links item" + NEWEST_PAGE,
             (limit, offset),
         )
         if q.get("labels") == "1":
@@ -808,13 +827,17 @@ def read(c, actor, path, q):
         check(o, "Unknown object", 404)
         o["links"] = rows(
             c,
-            "SELECT * FROM visible_links WHERE from_ref->>'id'=%s OR to_ref->>'id'=%s ORDER BY id LIMIT %s OFFSET %s",
+            "SELECT * FROM visible_links item WHERE from_ref->>'id'=%s OR to_ref->>'id'=%s"
+            + NEWEST_PAGE,
             (key, key, limit, offset),
         )
         if q.get("labels") == "1":
             label_links(c, o["links"])
         o["artifacts"] = rows(
-            c, "SELECT * FROM artifacts WHERE object_id=%s ORDER BY id", (key,)
+            c,
+            "SELECT * FROM artifacts item WHERE object_id=%s"
+            + imported_order("metadata->>'created_at'"),
+            (key,),
         )
         return display_title(o, codex_titles() if o["_codex_id"] else {})
     run = one(
