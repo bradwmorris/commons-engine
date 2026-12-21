@@ -23,6 +23,9 @@ def verify(page, url, entry, workspace_id):
     page.set_default_timeout(6000)
     page.goto(url)
     page.get_by_text("Field Lab", exact=True).first.wait_for()
+    assert page.locator("#types > :first-child").get_attribute("data-kind") == "inbox"
+    page.locator('nav [data-kind="inbox"]').click()
+    page.get_by_role("heading", name="Inbox", exact=True).wait_for()
     assert (
         page.evaluate("async () => (await api('overlay')).workspace_id") == workspace_id
     )
