@@ -48,7 +48,7 @@ Inbox shows every visible object by latest activity, regardless of review status
 
 The Traces list orders conversations by their latest appended activity. Replaying a run or renaming it leaves its position unchanged. The default first page refreshes on focus and every 30 seconds while visible.
 
-Open a trace to see the latest 50 spans. Scroll up for earlier activity. The reader checks for new spans every ten seconds while visible. It follows the conversation at the bottom and keeps your place when you scroll up. Select **Latest ↓** to catch up. A link to a particular span still opens that span.
+Open a trace to see the latest 50 spans, newest first. Scroll down for earlier activity. The reader checks for new spans every ten seconds while visible. It follows the conversation at the top and keeps your place when you scroll down. Select **↑ Latest** to catch up. A link to a particular span still opens that span.
 
 ## Show Codex thread names
 

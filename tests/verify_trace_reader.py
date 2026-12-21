@@ -73,17 +73,26 @@ def check_reader(browser, url, key, width):
     def last(n):
         stream.locator(f'[data-event-id="event-{n}"]').wait_for()
 
+    def check_order(newest, oldest):
+        ids = stream.locator("details[data-event-id]").evaluate_all(
+            "rows => rows.map(row => row.dataset.eventId)"
+        )
+        assert ids == [f"event-{i}" for i in range(newest, oldest - 1, -1)], ids
+
     def pinned():
-        return stream.evaluate("s => s.scrollHeight-s.clientHeight-s.scrollTop < 2")
+        return stream.evaluate("s => s.scrollTop < 2")
 
     last(130)
+    check_order(130, 81)
     assert pinned() and stream.locator("details").count() == 50
     assert sync(131) == tid
     page.evaluate("window.dispatchEvent(new Event('focus'))")
     last(131)
+    check_order(131, 81)
     assert pinned()
-    stream.evaluate("s=>s.scrollTop=65")
+    stream.evaluate("s=>s.scrollTop=s.scrollHeight-65")
     last(31)
+    check_order(131, 31)
     assert stream.locator("details").count() == 101
     row = stream.locator('[data-event-id="event-84"]')
     row.locator("summary").click()
@@ -91,6 +100,8 @@ def check_reader(browser, url, key, width):
     assert sync(132) == tid
     page.evaluate("window.dispatchEvent(new Event('focus'))")
     last(132)
+    check_order(132, 31)
+    assert page.locator(".trace-latest").inner_text() == "↑ New"
     assert (
         row.get_attribute("open") is not None and abs(row.bounding_box()["y"] - y) < 2
     )
@@ -99,11 +110,13 @@ def check_reader(browser, url, key, width):
     assert sync(212) == tid
     page.evaluate("window.dispatchEvent(new Event('focus'))")
     last(212)
+    check_order(212, 31)
     assert pinned()
     page.goto(url + "/#" + tid + "/event-7")
     stream.locator('[data-event-id="event-7"][open]').wait_for()
     page.locator(".trace-latest").click()
     last(212)
+    check_order(212, 163)
     assert pinned()
     page.locator(".tabs").get_by_text("History").click()
     assert not stream.count()
@@ -127,6 +140,7 @@ def check_reader(browser, url, key, width):
     )
     first.locator("a").click()
     last(213)
+    check_order(213, 164)
     assert pinned() and not errors, errors
     print(width, "trace reader and inbox passed")
     page.close()

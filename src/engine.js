@@ -1337,28 +1337,27 @@ async function traceReader(id, event, target, tabs, body, tab, seq) {
   const stream = el("div", null, "trace-stream");
   stream.tabIndex = 0;
   stream.setAttribute("aria-label", "Conversation spans");
-  const earlier = button("↑ Earlier", () => load("before"));
-  const later = button("Later ↓", () => load("after"));
-  const latest = button("Latest ↓", () => {
+  const earlier = button("Earlier ↓", () => load("before"));
+  const later = button("↑ Later", () => load("after"));
+  const latest = button("↑ Latest", () => {
     history.replaceState(null, "", "#" + id);
     if (event || end < total || first.evidence_only) openItem(id);
-    else bottom();
+    else jumpToLatest();
   });
   latest.className = "trace-latest";
   const entries = el("div");
-  stream.append(earlier, entries, later);
+  stream.append(later, entries, earlier);
   let start = first.offset,
     end = start + first.events.length;
   let total = first.event_count,
     revision = first.revision;
   let busy = false,
     previous = 0;
-  const pinned = () =>
-    stream.scrollHeight - stream.scrollTop - stream.clientHeight < 24;
-  function bottom() {
-    stream.scrollTop = stream.scrollHeight;
+  const pinned = () => stream.scrollTop < 24;
+  function jumpToLatest() {
+    stream.scrollTop = 0;
     previous = stream.scrollTop;
-    latest.textContent = "Latest ↓";
+    latest.textContent = "↑ Latest";
   }
   function update(r) {
     total = r.event_count;
@@ -1378,7 +1377,7 @@ async function traceReader(id, event, target, tabs, body, tab, seq) {
     earlier.hidden = first.evidence_only || start === 0;
     later.hidden = first.evidence_only || end >= total;
   }
-  const rows = (r) => r.events.map((e) => spanRow(id, e));
+  const rows = (r) => r.events.map((e) => spanRow(id, e)).reverse();
   entries.append(...rows(first));
   update(first);
   const controller = new AbortController();
@@ -1405,7 +1404,7 @@ async function traceReader(id, event, target, tabs, body, tab, seq) {
       const anchor = entries.firstElementChild;
       const top = anchor?.getBoundingClientRect().top;
       if (before) {
-        entries.prepend(...rows(r));
+        entries.append(...rows(r));
         start = r.offset;
       } else {
         // A result may arrive after its matching tool call is already visible.
@@ -1419,22 +1418,23 @@ async function traceReader(id, event, target, tabs, body, tab, seq) {
               pairButton(id, item.role === "tool_result", item.event_id),
             );
         }
-        entries.append(...rows(r));
+        entries.prepend(...rows(r));
         end += r.events.length;
         if (end >= r.event_count) revision = r.revision;
       }
       update(r);
-      if (before && anchor) {
+      if (!before && !follow && anchor) {
         stream.scrollTop += anchor.getBoundingClientRect().top - top;
         previous = stream.scrollTop;
       } else if (follow) {
-        bottom();
+        jumpToLatest();
         // Drain a burst even when it spans several response pages.
         if (end < total && r.events.length)
           setTimeout(() => {
             if (active() && pinned()) load("poll");
           }, 0);
-      } else if (poll && r.events.length) latest.textContent = "New ↓";
+      }
+      if (poll && !follow && r.events.length) latest.textContent = "↑ New";
     } catch (error) {
       if (active() && !poll) notice(error.message);
     } finally {
@@ -1443,9 +1443,10 @@ async function traceReader(id, event, target, tabs, body, tab, seq) {
   }
   stream.onscroll = () => {
     const y = stream.scrollTop;
-    if (y < previous && y < 180) load("before");
-    if (y > previous && pinned()) load("after");
-    if (pinned() && end === total) latest.textContent = "Latest ↓";
+    if (y > previous && stream.scrollHeight - y - stream.clientHeight < 180)
+      load("before");
+    if (y < previous && pinned()) load("after");
+    if (pinned() && end === total) latest.textContent = "↑ Latest";
     previous = y;
   };
   const poll = () => {
@@ -1471,7 +1472,7 @@ async function traceReader(id, event, target, tabs, body, tab, seq) {
         stream.getBoundingClientRect().top +
         stream.scrollTop;
       previous = stream.scrollTop;
-    } else bottom();
+    } else jumpToLatest();
   };
   tab("Spans", show);
   show();
