@@ -2,7 +2,7 @@
 
 A shared memory for you and your agents. Run it yourself.
 
-[Get started](https://commons-knowledge.mintlify.site/setup) · [Connect an agent](https://commons-knowledge.mintlify.site/connect) · [Read the docs](https://commons-knowledge.mintlify.site/)
+[Get started](https://commons-engine.mintlify.site/setup) · [Connect an agent](https://commons-engine.mintlify.site/connect) · [Read the docs](https://commons-engine.mintlify.site/)
 
 Most of what an agent learns while working with you stays in the conversation. The next agent often starts from scratch.
 
@@ -24,16 +24,16 @@ docker compose ps
 
 Open [Commons](http://127.0.0.1:8787). Search for **Missing route**. Expand the failed tool result and choose **Add linked note**. Follow the link under **Connections** back to the span.
 
-Setup creates a private `.env`. To skip the four example conversations, set `CFQ_EXAMPLES=0` after setup and before the first start. Your own sessions stay out until you [choose what to import](https://commons-knowledge.mintlify.site/capture).
+Setup creates a private `.env`. To skip the four example conversations, set `CFQ_EXAMPLES=0` after setup and before the first start. Your own sessions stay out until you [choose what to import](https://commons-engine.mintlify.site/capture).
 
 **Keep the app private.** The browser opens as the owner without a sign-in. Anyone who can reach the local port has owner access. Give agents individual keys. All readers can see the whole workspace. Use separate installations for groups that need separate access.
 
 ## Make it yours
 
-- [Customise the overlay](https://commons-knowledge.mintlify.site/customisation) with your projects, record types, skills and workflows.
-- [Explore the schema](https://commons-knowledge.mintlify.site/ontology). PostgreSQL holds the records. A local volume holds the files.
-- [Find related work](https://commons-knowledge.mintlify.site/search) with Google's EmbeddingGemma running locally.
-- [Query your traces](https://commons-knowledge.mintlify.site/analytics) with SQL. Optionally [run Quail and Qwen on your own Modal account](https://commons-knowledge.mintlify.site/modal). Only send text you have permission to share.
+- [Customise the overlay](https://commons-engine.mintlify.site/customisation) with your projects, record types, skills and workflows.
+- [Explore the schema](https://commons-engine.mintlify.site/ontology). PostgreSQL holds the records. A local volume holds the files.
+- [Find related work](https://commons-engine.mintlify.site/search) with Google's EmbeddingGemma running locally.
+- [Query your traces](https://commons-engine.mintlify.site/analytics) with SQL. Optionally [run Quail and Qwen on your own Modal account](https://commons-engine.mintlify.site/modal). Only send text you have permission to share.
 
 The base install needs no model account or GPU. See the [offline guides](docs/) for setup details and recovery.
 
