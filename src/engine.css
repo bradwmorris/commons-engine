@@ -224,6 +224,7 @@ footer {
 .row,
 summary {
   width: 100%;
+  white-space: nowrap;
   height: 39px;
   padding: 0 6px;
   line-height: 1.3;
@@ -727,16 +728,70 @@ dd {
   opacity: 0.35;
   cursor: default;
 }
-.connections .group {
-  flex-wrap: wrap;
+.group > :is(h2, h3, small),
+.schema-index a,
+.schema-detail th,
+.schema-detail td,
+.overlay-view h2,
+.overlay-group > * {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
-#list {
+.group button, .map-pages {
+  flex: none;
+  white-space: nowrap;
+}
+@media (max-width: 480px) {
+  .connections .group {
+    gap: 4px;
+  }
+  .connections .group button {
+    padding-inline: 4px;
+  }
+  .connections .group h3 {
+    font-size: 13px;
+  }
+}
+#list, .connections {
   container-type: inline-size;
 }
 @container (max-width: 520px) {
   .object[data-id] small,
   .object[data-id] em {
     display: none;
+  }
+}
+
+/* In narrow panes a link still needs room for its title beside the faces. */
+@container (max-width: 460px) {
+  .object {
+    gap: 5px;
+    padding-inline: 0;
+  }
+  .object .identifier {
+    display: none;
+  }
+  .object small {
+    max-width: 22%;
+  }
+  .object button:not(.record) {
+    padding-inline: 4px;
+  }
+  .graph .badge {
+    display: none;
+  }
+  .graph .record, .graph strong {
+    padding-inline: 3px;
+  }
+}
+@container (max-width: 330px) {
+  .object .badge:not(.message-mark) {
+    display: none;
+  }
+  .object .face {
+    --diameter: 17px;
   }
 }
 
@@ -805,6 +860,7 @@ dd {
   margin: 10px 0 24px;
 }
 .schema-detail table {
+  table-layout: fixed;
   width: 100%;
   border-collapse: collapse;
   font: 13px/1.55 var(--mono);
@@ -839,7 +895,8 @@ dd {
   display: flex;
   gap: 8px 16px;
   align-items: baseline;
-  flex-wrap: wrap;
+  overflow-x: auto;
+  white-space: nowrap;
   margin-top: 22px;
   font-size: 13px;
 }
@@ -874,53 +931,11 @@ dd {
   }
 }
 @container (max-width: 510px) {
-  .schema-detail thead {
-    position: absolute;
-    clip-path: inset(50%);
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
+  .schema-detail table {
+    font-size: 11px;
   }
-  .schema-detail table,
-  .schema-detail tbody {
-    display: block;
-  }
-  .schema-detail tr {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    align-items: baseline;
-    gap: 2px 8px;
-    padding: 9px 4px;
-    border-bottom: 1px solid var(--line);
-  }
-  .schema-detail td {
-    padding: 0;
-    border: 0;
-  }
-  .schema-detail td:first-child {
-    font-weight: 600;
-    font-size: 13px;
-  }
-  .schema-detail td:nth-child(2) {
-    text-align: right;
-    max-width: 142px;
-  }
-  .schema-detail td:nth-child(n + 3) {
-    color: var(--muted);
-    font:
-      12px/1.4 -apple-system,
-      BlinkMacSystemFont,
-      sans-serif;
-  }
-  .schema-detail td.reference {
-    grid-column: 2;
-    text-align: right;
-  }
-  .schema-detail td.reference:empty {
-    display: none;
-  }
-  .schema-detail .reference a:before {
-    content: "→ ";
+  .schema-detail th {
+    font-size: 11px;
   }
 }
 

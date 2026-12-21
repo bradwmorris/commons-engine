@@ -1062,6 +1062,8 @@ function schemaBrowser(out, catalog) {
     if (!item.columns.some((c) => c.target)) {
       for (const row of table.rows) row.lastElementChild.remove();
     }
+    for (const cell of table.querySelectorAll("td, th"))
+      cell.title = cell.textContent;
     detail.append(table);
     if (related.length) {
       const links = el("div", null, "schema-related");
