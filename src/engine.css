@@ -376,7 +376,24 @@ body {
   margin: 0 0 18px 10px;
   justify-content: space-between;
 }
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.brand svg {
+  flex: none;
+  width: 22px;
+  height: 28px;
+}
+.brand span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 #collapse {
+  flex: none;
   width: 30px;
   padding: 0;
   text-align: center;

@@ -67,3 +67,18 @@ For a local agent, optionally set `ENGINE_GUIDE_ROOT` to the repository root con
 ## Paged analytics reads
 
 GET /snapshot?offset=0&limit=40 returns traces, spans, version and next_offset. Send the same version on every following page, advancing offset to next_offset until it is null. A conflict means the selection changed. Restart the read. Use spans=0, transcript=0, content=0 or notes=0 to skip unneeded data. Use /runs/UUID for individual span paging. Store event_id with trace_id for durable references.
+
+### Sidebar branding
+
+Set `name` in the workspace JSON to change the sidebar label. Add an optional
+`icon` alongside it. Use the four numbers from the SVG viewBox and the path's
+`d` value. The icon uses the text colour in light and dark modes. For example,
+
+```json
+{
+  "name": "Studio",
+  "icon": { "viewBox": [0, 0, 24, 24], "path": "M12 2L22 12L12 22L2 12Z" }
+}
+```
+
+Merge these keys into the existing overlay and refresh. Leave `workspace_id` unchanged.

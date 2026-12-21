@@ -94,6 +94,27 @@ const label = (k) =>
     inbox: "Inbox",
     search: "Search",
   })[k] || cap(k) + "s";
+function renderBrand({ name, icon }) {
+  const brand = $("#brand");
+  const label = name || "Commons";
+  brand.replaceChildren(el("span", label));
+  brand.title = label;
+  if (typeof icon?.path !== "string" || !icon.path.trim()) return;
+  const box = icon.viewBox;
+  if (!Array.isArray(box) || box.length !== 4 || !box.every(Number.isFinite) ||
+      box[2] <= 0 || box[3] <= 0) return;
+  // Accept path geometry only. Never inject overlay markup or fetch a logo URL.
+  const ns = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(ns, "svg");
+  svg.setAttribute("viewBox", box.join(" "));
+  svg.setAttribute("aria-hidden", "true");
+  const path = document.createElementNS(ns, "path");
+  path.setAttribute("d", icon.path);
+  path.setAttribute("fill", "currentColor");
+  path.setAttribute("fill-rule", "evenodd");
+  svg.append(path);
+  brand.prepend(svg);
+}
 function applyWorkspace(config) {
   document.title = config.workspace
     ? config.workspace + " · Commons"
@@ -126,7 +147,7 @@ async function start() {
   me = await api("me");
   config = await api("overlay");
   applyWorkspace(config);
-  $("#brand").textContent = config.name;
+  renderBrand(config);
   if (me.scope === "read") {
     const status = el("span", "Read only");
     status.style.cssText = "font-size:12px;color:var(--muted);padding:8px 10px";
