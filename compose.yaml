@@ -42,6 +42,7 @@ services:
       CFQ_EXAMPLES: ${CFQ_EXAMPLES:-0}
     volumes:
       - files:/files
+      - analysis:/analysis
       - ${ENGINE_OVERLAY_DIR:-./overlay}:/workspace-overlay:ro
     ports: ["127.0.0.1:${CFQ_PORT:-8787}:8080"]
     healthcheck:
@@ -74,3 +75,4 @@ services:
 volumes:
   data:
   files:
+  analysis:

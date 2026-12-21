@@ -5,25 +5,90 @@ description: "Run a model over selected text using your own Modal account."
 
 Commons chooses the rows locally. Quail runs the model part of the query. Qwen reads the text and returns a judgement for each row. Modal supplies the GPU. Commons joins the results back to the original traces on your machine.
 
-## Check the selection
+## Ask your agent
 
-Finish the [local setup](/analytics). To create a pending query, run the example without `--dry-run`.
+> Look at the most recent 50 user messages in Storefront. Which ones describe a payment failure? Show me what would leave my machine first.
 
-```sh
-.venv/bin/python -m server.analytics query "SELECT trace_id FROM messages WHERE AI.IF(PROMPT('Is this about tests? {0}', content))"
+The agent selects messages locally. It can show the question, sample text, number of messages and traces, whether more rows exist, model, destination and GPU estimate. Previewing costs nothing on Modal. The standard install only previews.
+
+Each message is judged independently. A yes or no answer about a single message can miss context from earlier in the conversation. Check a few matches and misses against their source spans. Count messages and distinct conversations separately.
+
+## Agent contract
+
+Use the normal Commons Engine MCP connection. This example prepares a local preview.
+
+```json
+{
+  "action": "preview",
+  "key": "storefront-payment-review-1",
+  "project": "Storefront",
+  "role": "user",
+  "question": "Does this describe a payment failure?",
+  "limit": 50
+}
 ```
 
-Replace `QUERY_ID` with the ID from the previous command. Check the rows, generated SQL, model and cost estimate. Look for credentials and other people’s information. You need permission to share every row.
+Use one exact project and one role, `user` or `assistant`. Use `Unassigned` for traces with no project. Optional filters include `agent`, `trace_ids` and a literal `contains` string. Engine takes messages from the most recently synced conversations first, newest position first within each conversation. The default is 50 messages, with a maximum of 200 and 512 KiB of selected text. Narrow the selection if needed. Tool results and background jobs are excluded.
 
-```sh
-.venv/bin/python -m server.analytics inspect QUERY_ID
+The preview shows ten messages at a time. Long samples stop at 1,500 characters. **The full text of each selected message leaves the machine on execution.** A message can include pasted documents or an earlier conversation. The provider also receives the question, fixed instructions and temporary row numbers. Keep secrets out of both the question and the selection.
+
+Use the returned `id` with `action` set to `run`, `status` or `cancel`. Pass `next_offset` as `offset` to page through status. Reuse the original preview key for retries. A changed selection or model needs a fresh preview. Previews expire after 30 minutes. Completed results include a match flag, trace ID, revision, event ID and relative link for each row.
+
+## Enable execution on your host
+
+Deploy the worker below first. The native tool uses the existing API and keeps PostgreSQL private. It does not need the separate SQL service.
+
+On the Engine host create a private `.env.analyse` readable only by its owner. Put your Modal credentials there. Keep them away from MCP clients. Start with manual approval.
+
+```dotenv
+MODAL_TOKEN_ID=replace-me
+MODAL_TOKEN_SECRET=replace-me
+ENGINE_MODAL_APP=commons-engine-quail
+COVEY_MODEL=qwen3.8-27b-fp8
+ENGINE_ANALYSE_POLICY='{"mode":"manual"}'
 ```
 
-If you’re unsure, stop here and run `.venv/bin/python -m server.analytics cancel QUERY_ID`.
+```sh
+chmod 600 .env.analyse
+docker compose -f compose.yaml -f compose.analyse.yaml up -d --build --wait api
+```
 
-## Paid steps
+Include your installation’s existing override files when passing explicit Compose files. Keep the same project and volumes. Repeat after changing policy. To switch off execution, remove the analysis override and rebuild the API after settling pending calls. The default mode is `off`.
 
-Use your own authenticated Modal workspace. Check for an existing `commons-engine-quail` app and `commons-engine-quail-cache` volume first. If either exists, choose a new `ENGINE_MODAL_APP` name in both the deployment and the local client.
+## Approve one selection
+
+The owner reviews every message on the host. Replace ID with the preview ID. The second command sends the reviewed text to Modal and can incur charges.
+
+```sh
+docker compose exec -T api python -m server.analyse inspect ID
+docker compose exec -T api python -m server.analyse approve ID DIGEST
+```
+
+Use the digest returned by inspection. The server checks the key, selection and worker again. The MCP tool cannot grant itself approval. Anyone with shell or Docker access can act as the owner. Give untrusted agents only their own MCP credentials.
+
+## Optional automatic runs
+
+To let one agent run without asking each time, replace the policy line in `.env.analyse` and recreate the API. Use the **credential ID** from the agent’s `/me` response. Keep the secret key private.
+
+```dotenv
+ENGINE_ANALYSE_POLICY='{"mode":"auto","allow":[{"credential_id":"YOUR-CREDENTIAL-ID","project":"Storefront","role":"user","max_rows":50}]}'
+```
+
+The server checks each grant as a whole. In this example only that key can run up to 50 user messages from Storefront per request. Anything outside a grant needs the owner’s separate review and approval. The agent still previews first, then requests execution.
+
+**Automatic runs can incur repeated charges.** No spending cap is required. The default estimate uses 660 seconds at an illustrative $0.001192 per GPU second. Set `COVEY_H100_USD_SECOND` to your own rate. The default concurrency is one. Poll running calls to completion so the server can release the slot. Optional top-level policy keys are `concurrency`, `max_jobs` and `max_estimated_usd`. The last two gate automatic runs against cumulative submissions in this installation’s analysis volume, including manual approvals, pending calls, failures and cancellations. They do not reset monthly. GPU estimates exclude startup, CPU, storage and other charges. Actual charges can differ. Check your Modal account for billing.
+
+## Recovery
+
+Keep the private `analysis` volume with your installation. It holds request keys, prompts, selection filters, evidence IDs, results and estimated usage. A restored or replaced ledger can lose recent receipts. Check outstanding calls before enabling execution again.
+
+For a timeout, ask for status using the same ID. If the agent key is revoked, the owner can run `docker compose exec -T api python -m server.analyse status ID` or replace `status` with `cancel`. Never submit a second copy while the first is unresolved. Cancellation can still incur charges. For a stuck submission or uncertain cancellation, the owner should inspect the ID and check Modal. Only after confirming no call is active and waiting at least 30 minutes from submission, run `docker compose exec -T api python -m server.analyse resolve ID confirmed-stopped`. This closes the local receipt and retains its estimated usage.
+
+## Deploy the worker
+
+Install the Modal CLI in a Python 3.12 virtual environment with `python -m pip install modal==1.7.0`. Authenticate with `modal setup`. Deploying or using the worker can incur charges.
+
+Use your own authenticated Modal workspace. Check for an existing `commons-engine-quail` app and `commons-engine-quail-cache` volume first. If either exists, choose a new `ENGINE_MODAL_APP` name in both the deployment and the API configuration.
 
 After reviewing provider terms and costs, activate your virtual environment. Copy only the worker into an empty directory. Keep installation settings, job files and traces out of the upload.
 
@@ -42,33 +107,9 @@ If an older Modal workspace rejects the image builder version, retry from the sa
 
 The worker pins quail-engine 0.2.0 with the compatibility fix credited in NOTICE.
 
-## Submit the query
+## Advanced SQL
 
-This step sends selected text, sequential IDs and generated SQL to Modal. It can incur GPU charges. Project names and trace links stay local unless they appear in the text.
-
-In your installation directory, replace `QUERY_ID` and `DIGEST` with the values from the reviewed query.
-
-```sh
-.venv/bin/python -m server.analytics approve QUERY_ID DIGEST
-.venv/bin/python -m server.analytics status QUERY_ID
-```
-
-Poll `status` until the results arrive. If the state is `submitting`, check Modal before trying again. Resubmitting could run the job twice.
-
-To see Quail’s plan first, add `--plan-only` to the approval command. Planning also uploads the sample and can incur charges. Wait for `awaiting_approval`, review the plan and approve again without the flag.
-
-## What it costs
-
-The worker uses one H100 per model configuration. It scales down after 60 seconds of inactivity. Execution is limited to 600 seconds with no automatic retries. A cold start can take several minutes.
-
-The local check compares 660 GPU seconds at `COVEY_H100_USD_SECOND` against `COVEY_QUERY_BUDGET_USD` (default $1). Startup, CPU, storage and other charges are extra. **The check cannot cap your bill.** Check Modal for actual spend.
-
-## Limits and results
-
-- Set `COVEY_MODEL` before creating the query. Choose `qwen3.8-27b-fp8` (default) or `qwen3-4b-fp8`.
-- The defaults allow 5,000 input rows, 8 MiB of encoded data and roughly 500,000 text tokens. Filter the input before the model step. A final SQL `LIMIT` only reduces the output.
-- Changed input requires a fresh preview. Pending previews expire after 30 minutes. Keep the local `.jobs` folder private. Saved queries, results and evidence can persist there.
-- Check a sample of the answers against the traces. The evidence preview shows at most 20 matches. `matched_rows` counts all matches before the final SQL runs.
+The [optional DataFusion workflow](/analytics) has a separate owner approval command and job directory. Its budget settings apply only to that workflow. See the [operator guide](https://github.com/bradwmorris/commons-engine/blob/main/docs/analytics.md) for the commands and limits.
 
 ## Can I run Qwen locally?
 

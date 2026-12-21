@@ -3,6 +3,8 @@
 server/*
 !server/engine.py
 !server/overlay.py
+!server/analyse.py
+!server/arrow_payload.py
 !server/semantic.py
 !server/engine.sql
 !server/__init__.py

@@ -1133,6 +1133,28 @@ def dispatch(request, path, doc):
             check(request.method == "GET", "Workspace is read-only", 403)
             if actor["scope"] == "write":
                 actor["scope"] = "read"
+        if path == "analyse":
+            import sqlite3
+            from server.analyse import handle
+
+            check(
+                request.method == "POST"
+                and actor["credential_id"]
+                and actor["scope"] in ("read", "write"),
+                "Use an agent read or write key",
+                403,
+            )
+            try:
+                return handle(c, actor, doc)
+            except sqlite3.Error as exc:
+                raise HTTPException(
+                    503,
+                    "Analysis ledger unavailable. Retry the same key or check the existing ID.",
+                ) from exc
+            except psycopg.errors.QueryCanceled as exc:
+                raise HTTPException(
+                    422, "Selection timed out. Narrow the filters."
+                ) from exc
         if request.method == "GET":
             check(actor["scope"] != "capture", code=403)
             return read(c, actor, path, request.query_params)

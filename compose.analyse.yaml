@@ -1,0 +1,9 @@
+# Optional execution. The standard image only previews selected rows locally.
+services:
+  api:
+    build:
+      context: .
+      args:
+        WITH_ANALYSE: "1"
+    env_file:
+      - .env.analyse

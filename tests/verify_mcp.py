@@ -1,4 +1,6 @@
 import asyncio
+import json
+import uuid
 import os
 import sys
 
@@ -22,8 +24,33 @@ async def go():
             "write_workspace",
             "schema",
             "query",
+            "analyse",
         ]
         assert "CREATE TABLE" in (await client.call_tool("schema", {})).content[0].text
+
+        async def analyse(**data):
+            response = await client.call_tool("analyse", data)
+            assert not response.is_error, response.content
+            return json.loads(response.content[0].text)
+
+        # Never submit. This smoke test only previews and closes local selections.
+        preview = await analyse(
+            action="preview",
+            key=str(uuid.uuid4()),
+            question="Did a test fail?",
+            project="Unassigned",
+            role="user",
+        )
+        assert preview["state"] in ("complete", "preview")
+        if preview["state"] == "preview":
+            assert preview["sample"][0]["link"].startswith("/#")
+            assert (await analyse(action="status", id=preview["id"]))[
+                "state"
+            ] == "preview"
+            assert (await analyse(action="cancel", id=preview["id"]))[
+                "state"
+            ] == "cancelled"
+        print("Analysis preview rows", preview["preview"]["rows"])
         print(
             (
                 await client.call_tool(

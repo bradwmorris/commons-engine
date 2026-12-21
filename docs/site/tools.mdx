@@ -3,10 +3,11 @@ title: "Agent tools"
 description: "Read the evidence, then write back a finding."
 ---
 
-The [MCP client](/connect) offers four tools by default.
+The [MCP client](/connect) offers five tools by default.
 
 | Tool | Use it to |
 | --- | --- |
+| `analyse` | Apply the same yes/no question to many messages, with a local preview |
 | `schema` | Inspect the SQL views |
 | `query` | Run read-only SQL on a local SQLite copy of trace data |
 | `read_workspace` | Read a path from the API |
@@ -15,6 +16,16 @@ The [MCP client](/connect) offers four tools by default.
 Start with `/me` and `/overlay`. Search via `/search?q=checkout`. Open `/objects/UUID` and `/history/UUID` for the record and its edits.
 
 Use `/objects?kind=trace` to find conversations. Add `&background=all` to include background jobs. Page through `/runs/UUID?offset=0&limit=50`. Use `/runs/UUID?event_id=EVENT` to jump to a span.
+
+## When to use analyse
+
+“How many tool calls failed?” Count the recorded errors locally.
+
+“Why did we drop that design?” Find the conversations and read the relevant spans.
+
+“How often did customers say a payment failed, whatever words they used?” Ask the same question about each message with `analyse`. Check a few answers against the linked evidence.
+
+The agent handles selection, progress and cancellation. You can [preview and control what leaves your machine](/modal). Ordinary search and reading work without Modal.
 
 ## Save a note with evidence
 

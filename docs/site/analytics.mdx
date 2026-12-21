@@ -11,7 +11,7 @@ FROM traces JOIN spans USING(trace_id)
 WHERE error = 1
 ```
 
-This finds the failed tool result. For a question like “How often did I ask the agent to check its own work?” you might need to read thousands of messages. You can narrow them down locally and preview what a model would see.
+This finds the failed tool result. For a question like “How often did I ask the agent to check its own work?” you might need to read thousands of messages. Use [analyse](/modal) to narrow them down locally and preview what a model would see. The following SQL setup is optional.
 
 ## DataFusion setup
 

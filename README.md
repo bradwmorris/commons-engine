@@ -39,7 +39,7 @@ The helper needs Python 3.11 or later. The [overlay guide](docs/team.md#change-t
 - [Customise the overlay](https://commons-engine.mintlify.site/customisation) with your projects, record types, skills and workflows.
 - [Explore the schema](https://commons-engine.mintlify.site/ontology). PostgreSQL holds the records. A local volume holds the files.
 - [Find related work](https://commons-engine.mintlify.site/search) with Google's EmbeddingGemma running locally.
-- [Query your traces](https://commons-engine.mintlify.site/analytics) with SQL. Optionally [run Quail and Qwen on your own Modal account](https://commons-engine.mintlify.site/modal). Only send text you have permission to share.
+- [Count and filter traces locally](https://commons-engine.mintlify.site/analytics). For the same question across many messages, ask your agent to [preview an analysis](https://commons-engine.mintlify.site/modal). Running Qwen through Quail on Modal is optional and can incur charges.
 
 The base install needs no model account or GPU. See the [offline guides](docs/) for setup details and recovery.
 

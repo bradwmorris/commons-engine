@@ -1,5 +1,7 @@
 # Commons Engine · Optional analytics
 
+For the native `analyse` tool, use the [owner setup and policy guide](site/modal.mdx). Local previews work with the standard Engine image. The steps below are for the separate, advanced SQL interface.
+
 The standard installation has no Modal connection. For advanced SQL or AI previews use a trusted owner account on Mac or Linux with Python 3.12. Start from the extracted folder after the standard setup. The override exposes Postgres on loopback, default 15432. Set CFQ_DB_PORT in .env if occupied. Keep using both files while this option is active. Return to the base configuration with docker compose up -d --wait.
 
 ```sh
