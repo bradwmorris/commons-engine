@@ -36,6 +36,31 @@ def main():
                 )
             )[2]
         )
+        selection = dict(
+            question=question,
+            role="user",
+            context_messages=1,
+            context_roles=["assistant"],
+        )
+        meta["selection"] = selection
+        row = dict(
+            trace_id="local-only", revision=3, event_id="target-local", content="Yes"
+        )
+        analyse.contextualize(
+            row,
+            [dict(role="assistant", event_id="prior-local", content="Did it fail?")],
+            selection,
+        )
+        preview = analyse.public(dict(preview=dict(rows=1)), records=[row])
+        assert analyse.submit(meta, [row]) == "fictional"
+        payload, sql, plan = worker.run.spawn.call_args.args
+        assert not plan and "AI.CLASSIFY" in sql
+        assert pa.ipc.open_stream(payload).read_all().to_pylist() == [
+            {"id": 1, "content": preview["sample"][0]["text"]}
+        ]
+        assert all(
+            v not in payload for v in (b"local-only", b"target-local", b"prior-local")
+        )
     with patch.object(modal.FunctionCall, "from_id") as call:
         call.return_value.get.side_effect = TimeoutError
         assert analyse.poll("fictional", False) == ("running", None)
