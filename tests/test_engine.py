@@ -243,6 +243,21 @@ class Workflow(EngineDatabase):
         self.assertEqual(
             self.client.get("/runs/" + tid + "?event_id=event-52").json()["offset"], 50
         )
+        tail = self.client.get("/runs/" + tid + "?tail=1").json()
+        self.assertEqual(tail["offset"], 2)
+        self.assertEqual(tail["events"][-1]["event_id"], "event-52")
+        self.assertEqual(
+            self.client.get("/runs/" + tid + "?tail=1&event_id=event-1").json()[
+                "offset"
+            ],
+            0,
+        )
+        poll = f"/runs/{tid}?offset=52&if_revision={tail['revision']}"
+        self.assertTrue(self.client.get(poll).json()["unchanged"])
+        doc["spans"].append(dict(role="assistant", content="Just arrived"))
+        self.assertEqual(self.post("/sync", doc)["trace_id"], tid)
+        update = self.client.get(poll).json()
+        self.assertEqual([x["content"] for x in update["events"]], ["Just arrived"])
         doc["spans"][0]["call_id"] = "b"
         self.post("/sync", doc, 409)
         key = {"Idempotency-Key": "note-1"}

@@ -963,3 +963,35 @@ main.workspace-app {
   display: block;
   overflow: auto;
 }
+
+/* Keep trace controls reachable while scrolling long conversations. */
+aside:has(.trace-stream),
+article:has(.trace-stream),
+article > div:has(> .trace-stream) {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+aside:has(.trace-stream) {
+  padding-bottom: 0;
+}
+article:has(.trace-stream),
+article > div:has(> .trace-stream) {
+  flex: 1;
+}
+.trace-stream {
+  flex: 1;
+  overflow-y: auto;
+  overflow-anchor: none;
+  overscroll-behavior: contain;
+  padding-bottom: 12px;
+}
+.trace-stream > button {
+  display: block;
+  margin: 4px auto;
+  color: var(--muted);
+}
+.trace-latest {
+  margin-left: auto;
+  color: var(--ink);
+}

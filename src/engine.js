@@ -1247,6 +1247,208 @@ function icon(role, failed) {
     '"/></svg>';
   return node;
 }
+function pairButton(id, isCall, destination) {
+  return button(
+    isCall ? "Show result" : "Show call",
+    () => navigate(id, destination),
+    "trace-pair",
+  );
+}
+function spanRow(id, e) {
+  const details = el("details"),
+    summary = el("summary");
+  summary.title = e.role.replaceAll("_", " ");
+  summary.append(
+    icon(e.role, e.error),
+    el("span", [e.tool, e.content || e.role].filter(Boolean).join(" · ")),
+    el(
+      "small",
+      e.timestamp
+        ? new Date(e.timestamp).toLocaleTimeString([], {
+            hour: "2-digit",
+            minute: "2-digit",
+          })
+        : "",
+    ),
+  );
+  details.append(
+    summary,
+    el("small", summary.title + " · " + e.event_id),
+    pretty(e.content || e),
+  );
+  if (e.pair_event_id)
+    details.append(pairButton(id, e.role === "tool_call", e.pair_event_id));
+  details.append(
+    button("Copy span link", () =>
+      navigator.clipboard.writeText(
+        location.origin + "/#" + id + "/" + encodeURIComponent(e.event_id),
+      ),
+    ),
+  );
+  if (me.scope === "write")
+    details.append(
+      button("Add linked note", () =>
+        edit({
+          kind: "note",
+          evidence: { kind: "span", id, event_id: e.event_id },
+        }),
+      ),
+    );
+  details.dataset.eventId = e.event_id;
+  return details;
+}
+
+// Keep the current DOM when the user is reading older spans or has a row open.
+async function traceReader(id, event, target, tabs, body, tab, seq) {
+  const url = "runs/" + id + "?";
+  const first = await api(
+    url + (event ? "event_id=" + encodeURIComponent(event) : "tail=1"),
+  );
+  if (seq !== epoch || !body.isConnected) return;
+  const info = el("small");
+  const meta = el("div");
+  meta.append(identifier(id), " ", info);
+  target.prepend(meta);
+  const stream = el("div", null, "trace-stream");
+  stream.tabIndex = 0;
+  stream.setAttribute("aria-label", "Conversation spans");
+  const earlier = button("↑ Earlier", () => load("before"));
+  const later = button("Later ↓", () => load("after"));
+  const latest = button("Latest ↓", () => {
+    history.replaceState(null, "", "#" + id);
+    if (event || end < total || first.evidence_only) openItem(id);
+    else bottom();
+  });
+  latest.className = "trace-latest";
+  const entries = el("div");
+  stream.append(earlier, entries, later);
+  let start = first.offset,
+    end = start + first.events.length;
+  let total = first.event_count,
+    revision = first.revision;
+  let busy = false,
+    previous = 0;
+  const pinned = () =>
+    stream.scrollHeight - stream.scrollTop - stream.clientHeight < 24;
+  function bottom() {
+    stream.scrollTop = stream.scrollHeight;
+    previous = stream.scrollTop;
+    latest.textContent = "Latest ↓";
+  }
+  function update(r) {
+    total = r.event_count;
+    info.textContent = [
+      r.agent,
+      modelName(r.model),
+      r.total_tokens == null
+        ? "Tokens unknown"
+        : r.total_tokens.toLocaleString() + " tokens",
+      total + " spans",
+    ]
+      .filter(Boolean)
+      .join(" · ");
+    earlier.hidden = first.evidence_only || start === 0;
+    later.hidden = first.evidence_only || end >= total;
+  }
+  const rows = (r) => r.events.map((e) => spanRow(id, e));
+  entries.append(...rows(first));
+  update(first);
+  const controller = new AbortController();
+  panelController = controller;
+  const { signal } = controller;
+  const active = () => !signal.aborted && seq === epoch && stream.isConnected;
+  async function load(direction) {
+    if (busy || !active() || first.evidence_only) return;
+    const before = direction === "before",
+      poll = direction === "poll";
+    if (before && !start) return;
+    if (!before && !poll && end >= total) return;
+    busy = true;
+    try {
+      const from = before ? Math.max(0, start - 50) : end;
+      const query = before
+        ? "&limit=" + (start - from)
+        : poll
+          ? "&if_revision=" + revision
+          : "";
+      const r = await api(url + "offset=" + from + query);
+      if (!active() || r.unchanged) return;
+      const follow = poll && pinned();
+      const anchor = entries.firstElementChild;
+      const top = anchor?.getBoundingClientRect().top;
+      if (before) {
+        entries.prepend(...rows(r));
+        start = r.offset;
+      } else {
+        // A result may arrive after its matching tool call is already visible.
+        for (const item of r.events) {
+          if (!item.pair_event_id) continue;
+          const pair = entries.querySelector(
+            `[data-event-id="${CSS.escape(item.pair_event_id)}"]`,
+          );
+          if (pair && !pair.querySelector(".trace-pair"))
+            pair.append(
+              pairButton(id, item.role === "tool_result", item.event_id),
+            );
+        }
+        entries.append(...rows(r));
+        end += r.events.length;
+        if (end >= r.event_count) revision = r.revision;
+      }
+      update(r);
+      if (before && anchor) {
+        stream.scrollTop += anchor.getBoundingClientRect().top - top;
+        previous = stream.scrollTop;
+      } else if (follow) {
+        bottom();
+        // Drain a burst even when it spans several response pages.
+        if (end < total && r.events.length)
+          setTimeout(() => {
+            if (active() && pinned()) load("poll");
+          }, 0);
+      } else if (poll && r.events.length) latest.textContent = "New ↓";
+    } catch (error) {
+      if (active() && !poll) notice(error.message);
+    } finally {
+      busy = false;
+    }
+  }
+  stream.onscroll = () => {
+    const y = stream.scrollTop;
+    if (y < previous && y < 180) load("before");
+    if (y > previous && pinned()) load("after");
+    if (pinned() && end === total) latest.textContent = "Latest ↓";
+    previous = y;
+  };
+  const poll = () => {
+    if (!active() || document.hidden || first.evidence_only) return;
+    if (!event || end === total) load("poll");
+  };
+  const timer = setInterval(poll, 10000);
+  signal.addEventListener("abort", () => {
+    clearInterval(timer);
+    latest.remove();
+  });
+  window.addEventListener("focus", poll, { signal });
+  const show = () => {
+    body.append(stream);
+    tabs.append(latest);
+    const selected =
+      event &&
+      [...entries.children].find((node) => node.dataset.eventId === event);
+    if (selected) {
+      selected.open = true;
+      stream.scrollTop =
+        selected.getBoundingClientRect().top -
+        stream.getBoundingClientRect().top +
+        stream.scrollTop;
+      previous = stream.scrollTop;
+    } else bottom();
+  };
+  tab("Spans", show);
+  show();
+}
+
 async function openItem(id, event, start = 0) {
   const seq = ++epoch,
     o = await api("objects/" + id + "?labels=1&limit=200");
@@ -1292,108 +1494,14 @@ async function openItem(id, event, start = 0) {
   const tab = (name, fn) =>
     tabs.append(
       button(name, async () => {
+        tabs.querySelector(".trace-latest")?.remove();
         body.replaceChildren();
         await fn();
       }),
     );
   if (o.kind === "trace") {
-    const r = await api(
-      "runs/" +
-        id +
-        "?offset=" +
-        start +
-        (event ? "&event_id=" + encodeURIComponent(event) : ""),
-    );
-    if (seq !== epoch) return;
-    target.prepend(
-      identifier(id),
-      " ",
-      el(
-        "small",
-        [
-          r.agent,
-          modelName(r.model),
-          r.total_tokens == null
-            ? "Tokens unknown"
-            : r.total_tokens.toLocaleString() + " tokens",
-          r.event_count + " spans",
-        ]
-          .filter(Boolean)
-          .join(" · "),
-      ),
-    );
-    const show = () => {
-      let selected;
-      for (const e of r.events) {
-        const details = el("details"),
-          summary = el("summary");
-        summary.title = e.role.replaceAll("_", " ");
-        summary.append(
-          icon(e.role, e.error),
-          el("span", [e.tool, e.content || e.role].filter(Boolean).join(" · ")),
-          el(
-            "small",
-            e.timestamp
-              ? new Date(e.timestamp).toLocaleTimeString([], {
-                  hour: "2-digit",
-                  minute: "2-digit",
-                })
-              : "",
-          ),
-        );
-        details.append(
-          summary,
-          el("small", summary.title + " · " + e.event_id),
-          pretty(e.content || e),
-        );
-        if (e.pair_event_id)
-          details.append(
-            button(e.role === "tool_call" ? "Show result" : "Show call", () =>
-              navigate(id, e.pair_event_id),
-            ),
-          );
-        details.append(
-          button("Copy span link", () =>
-            navigator.clipboard.writeText(
-              location.origin +
-                "/#" +
-                id +
-                "/" +
-                encodeURIComponent(e.event_id),
-            ),
-          ),
-        );
-        if (me.scope === "write")
-          details.append(
-            button("Add linked note", () =>
-              edit({
-                kind: "note",
-                evidence: { kind: "span", id, event_id: e.event_id },
-              }),
-            ),
-          );
-        if (e.event_id === event) {
-          details.open = true;
-          selected = details;
-        }
-        body.append(details);
-      }
-      const f = el("footer");
-      body.append(f);
-      pager(
-        f,
-        r.offset,
-        r.events.length,
-        (x) => {
-          history.replaceState(null, "", "#" + id);
-          openItem(id, null, x);
-        },
-        !r.evidence_only && r.offset + r.events.length < r.event_count,
-      );
-      selected?.scrollIntoView({ block: "center" });
-    };
-    tab("Spans", show);
-    show();
+    await traceReader(id, event, target, tabs, body, tab, seq);
+    if (seq !== epoch || !body.isConnected) return;
   }
   tab("Links · " + o.links.length, () => body.append(connections(o)));
   if (o.artifacts.length)

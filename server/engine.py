@@ -859,6 +859,9 @@ def read(c, actor, path, q):
         run["_codex_id"] = run["run_id"]
         display_title(run, codex_titles())
     event_id = q.get("event_id")
+    # Reader polls can skip walking large event arrays when nothing changed.
+    if not event_id and q.get("if_revision") == str(run["revision"]):
+        return {"unchanged": True}
     # Conversation totals ignore telemetry. A citation to a specific execution
     # still resolves even when that event is hidden from the ordinary reader.
     selection = """ FROM runs, jsonb_array_elements(events) WITH ORDINALITY t(e,n)
@@ -882,6 +885,8 @@ def read(c, actor, path, q):
             check(event, "Unknown event", 404)
             return run | dict(events=[event["e"]], offset=0, evidence_only=True)
         offset = p["pos"] // limit * limit
+    elif q.get("tail") == "1":
+        offset = max(0, run["event_count"] - limit)
     run["offset"] = offset
     run["events"] = [
         a["e"]

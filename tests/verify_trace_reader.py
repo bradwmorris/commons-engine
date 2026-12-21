@@ -1,0 +1,119 @@
+"""Browser regression on a new disposable engine_test database only."""
+
+import json
+import os
+import secrets
+import socket
+import subprocess
+import sys
+import time
+from urllib.request import Request, urlopen
+from playwright.sync_api import sync_playwright
+
+
+def main():
+    db = os.environ["ENGINE_TEST_DATABASE"]
+    assert db.startswith("engine_test") and os.environ["PGHOST"] == "127.0.0.1"
+    key = secrets.token_hex(32)
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        port = sock.getsockname()[1]
+    url = f"http://127.0.0.1:{port}"
+    env = dict(
+        os.environ,
+        PGDATABASE=db,
+        ENGINE_PORT=str(port),
+        CFQ_KEYS="team:owner:write:" + key,
+        CFQ_EXAMPLES="0",
+    )
+    cmd = [sys.executable, "-m", "server.engine"]
+    subprocess.run(cmd + ["init"], env=env, check=True)
+    server = subprocess.Popen(cmd + ["serve"], env=env)
+    try:
+        for _ in range(60):
+            try:
+                with urlopen(url + "/health", timeout=1):
+                    break
+            except OSError:
+                time.sleep(0.1)
+        with sync_playwright() as pw, pw.chromium.launch(channel="chrome") as browser:
+            for width in (1180, 390):
+                check_reader(browser, url, key, width)
+    finally:
+        server.terminate()
+        server.wait(timeout=10)
+
+
+def check_reader(browser, url, key, width):
+    def sync(n):
+        data = dict(
+            agent="codex",
+            run_id=str(width),
+            spans=[dict(role="user", content=f"Message {i}") for i in range(1, n + 1)],
+        )
+        req = Request(
+            url + "/sync",
+            data=json.dumps(data).encode(),
+            headers={
+                "Authorization": "Bearer " + key,
+                "Content-Type": "application/json",
+            },
+        )
+        with urlopen(req) as res:
+            return json.load(res)["trace_id"]
+
+    tid = sync(130)
+    page = browser.new_page(viewport=dict(width=width, height=760))
+    errors = []
+    page.on("pageerror", lambda exc: errors.append(str(exc)))
+    page.set_default_timeout(5000)
+    page.goto(url + "/#" + tid)
+    stream = page.locator(".trace-stream")
+
+    def last(n):
+        stream.locator(f'[data-event-id="event-{n}"]').wait_for()
+
+    def pinned():
+        return stream.evaluate("s => s.scrollHeight-s.clientHeight-s.scrollTop < 2")
+
+    last(130)
+    assert pinned() and stream.locator("details").count() == 50
+    assert sync(131) == tid
+    page.evaluate("window.dispatchEvent(new Event('focus'))")
+    last(131)
+    assert pinned()
+    stream.evaluate("s=>s.scrollTop=65")
+    last(31)
+    assert stream.locator("details").count() == 101
+    row = stream.locator('[data-event-id="event-84"]')
+    row.locator("summary").click()
+    y = row.bounding_box()["y"]
+    assert sync(132) == tid
+    page.evaluate("window.dispatchEvent(new Event('focus'))")
+    last(132)
+    assert (
+        row.get_attribute("open") is not None and abs(row.bounding_box()["y"] - y) < 2
+    )
+    page.locator(".trace-latest").click()
+    assert pinned()
+    assert sync(212) == tid
+    page.evaluate("window.dispatchEvent(new Event('focus'))")
+    last(212)
+    assert pinned()
+    page.goto(url + "/#" + tid + "/event-7")
+    stream.locator('[data-event-id="event-7"][open]').wait_for()
+    page.locator(".trace-latest").click()
+    last(212)
+    assert pinned()
+    page.locator(".tabs").get_by_text("History").click()
+    assert not stream.count()
+    page.locator(".tabs").get_by_text("Spans").click()
+    last(212)
+    page.locator("#close").click()
+    assert not stream.is_visible() and not errors, errors
+    print(width, "trace reader passed")
+    page.close()
+
+
+if __name__ == "__main__":
+    main()
