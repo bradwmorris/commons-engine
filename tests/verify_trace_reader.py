@@ -49,6 +49,7 @@ def check_reader(browser, url, key, width):
         data = dict(
             agent="codex",
             run_id=str(width),
+            total_tokens=11027701 + n,
             spans=[dict(role="user", content=f"Message {i}") for i in range(1, n + 1)],
         )
         req = Request(
@@ -101,11 +102,19 @@ def check_reader(browser, url, key, width):
     page.evaluate("window.dispatchEvent(new Event('focus'))")
     last(132)
     check_order(132, 31)
-    assert page.locator(".trace-latest").inner_text() == "↑ New"
+    assert not page.locator(".trace-latest, .tabs, #copy").count()
+    assert page.locator(".trace-meta a").get_attribute("href") == "#" + tid
+    assert page.locator(".trace-meta small").inner_text() == page.evaluate(
+        "(11027701 + 132).toLocaleString() + ' tokens'"
+    )
+    assert page.locator('#types [data-kind="users"]').text_content().endswith("Users")
+    assert not page.locator(
+        '#types [data-kind="background"], #types [data-kind="overlay"]'
+    ).count()
     assert (
         row.get_attribute("open") is not None and abs(row.bounding_box()["y"] - y) < 2
     )
-    page.locator(".trace-latest").click()
+    stream.evaluate("s => s.scrollTop = 0")
     assert pinned()
     assert sync(212) == tid
     page.evaluate("window.dispatchEvent(new Event('focus'))")
@@ -114,16 +123,31 @@ def check_reader(browser, url, key, width):
     assert pinned()
     page.goto(url + "/#" + tid + "/event-7")
     stream.locator('[data-event-id="event-7"][open]').wait_for()
-    page.locator(".trace-latest").click()
+    page.locator(".trace-meta a").click()
     last(212)
     check_order(212, 163)
     assert pinned()
-    page.locator(".tabs").get_by_text("History").click()
-    assert not stream.count()
-    page.locator(".tabs").get_by_text("Spans").click()
-    last(212)
     page.locator("#close").click()
     assert not stream.is_visible() and not errors, errors
+    for kind in ("task", "source"):
+        title = "A long record title that must stay on one line " * 4 + "end"
+        record = page.evaluate("""async ([kind,title]) => api("objects", {
+            kind, title, fields:kind==="task"?{status:"todo"}:{}
+        })""", [kind, title])
+        page.goto(url + "/#" + record["id"])
+        heading = page.locator("aside h2")
+        heading.wait_for()
+        assert heading.get_attribute("title") == title
+        assert heading.evaluate("""h => h.scrollWidth > h.clientWidth &&
+            getComputedStyle(h).textOverflow === 'ellipsis' &&
+            h.clientHeight <= Math.ceil(parseFloat(getComputedStyle(h).lineHeight))""")
+        assert page.locator("#close").bounding_box()["x"] > heading.bounding_box()["x"]
+        link = page.locator("article a.identifier")
+        assert link.get_attribute("href") == "#" + record["id"]
+        page.evaluate("navigator.clipboard.writeText = async id => window.copied = id")
+        link.click()
+        assert page.evaluate("window.copied") == record["id"]
+        page.locator("#close").click()
     note = page.evaluate("""async () => api("objects", {kind:"note", title:"Done",
         fields:{review_state:"processed"}})""")
     if width < 780:

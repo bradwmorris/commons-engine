@@ -1,6 +1,6 @@
 # Connect a person or agent
 
-Invite a trusted collaborator through **People & agents**. Create an identity, choose a scope and issue a key. Deliver it privately. A read key retrieves the shared workspace, a write key adds editing and linking, and a capture key can only submit sessions. Keep owner access personal. To rotate, issue the replacement, update the client, then revoke the old key. Disabling a member via POST /deactivate with their id retains attribution.
+Invite a trusted collaborator through **Users**. Create an identity, choose a scope and issue a key. Deliver it privately. A read key retrieves the shared workspace, a write key adds editing and linking, and a capture key can only submit sessions. Keep owner access personal. To rotate, issue the replacement, update the client, then revoke the old key. Disabling a member via POST /deactivate with their id retains attribution.
 
 ## Browser access
 
@@ -48,7 +48,7 @@ Inbox shows every visible object by latest activity, regardless of review status
 
 The Traces list orders conversations by their latest appended activity. Replaying a run or renaming it leaves its position unchanged. The default first page refreshes on focus and every 30 seconds while visible.
 
-Open a trace to see the latest 50 spans, newest first. Scroll down for earlier activity. The reader checks for new spans every ten seconds while visible. It follows the conversation at the top and keeps your place when you scroll down. Select **↑ Latest** to catch up. A link to a particular span still opens that span.
+Open a trace to see the latest 50 spans, newest first. Scroll down for earlier activity. The reader checks for new spans every ten seconds while visible. It follows the conversation at the top and keeps your place when you scroll down. Scroll back to the top to catch up. A link to a particular span still opens that span.
 
 ## Show Codex thread names
 
@@ -107,9 +107,11 @@ The entry is a browser JavaScript module. Export just the parts you want to repl
 | --- | --- | --- |
 | `rows.note` | One note row | `record` |
 | `details.note` | The note panel content | `record`, `event`, `start` |
-| `pages.task` | The Tasks list and pager | `kind`, `query` |
+| `pages.task` | The Tasks list and pager | `kind`, `query`, `toolbar`, `onSearch` |
 | `navigation` | The sidebar contents | `items` with keys and labels |
 | `app` | The entire interface, including navigation and routing | Provide your own layout and styles |
+
+Page hooks can append controls to `toolbar` and register `onSearch(callback)` to filter the current page. The callback receives the trimmed search text on mount and on each input. Without a callback, submitting a search searches the workspace.
 
 Set `appearance` in the workspace JSON for colours. An existing `COMMONS_APPEARANCE` palette in the API service environment overrides this value. Restart the service after changing environment settings.
 

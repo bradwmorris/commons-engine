@@ -102,8 +102,7 @@ header,
 footer,
 .row,
 #find,
-summary,
-.tabs {
+summary {
   display: flex;
   align-items: center;
   gap: 10px;
@@ -180,16 +179,12 @@ hr {
   border-top: 1px solid var(--line);
   margin: 14px 0;
 }
-h1,
 h2,
 h3 {
   font-size: 16px;
   margin: 0;
   line-height: 1.4;
   letter-spacing: -0.3px;
-}
-h1 {
-  font-size: 18px;
 }
 header {
   height: 64px;
@@ -200,7 +195,7 @@ header {
   border-bottom: 1px solid var(--line);
   margin-bottom: 12px;
 }
-header button:last-child {
+section header button:last-child {
   margin-left: auto;
   white-space: nowrap;
   font-size: 12px;
@@ -215,18 +210,13 @@ select {
   margin: 6px 0 14px;
   padding: 8px;
 }
-#find {
-  margin: 6px 0 10px;
-}
 #find input[type="search"] {
   margin: 0;
   padding: 6px 10px;
   font-size: 13px;
 }
 small,
-footer,
-.tabs,
-#copy {
+footer {
   color: var(--muted);
   font-size: 12px;
   white-space: nowrap;
@@ -288,14 +278,6 @@ svg {
 footer {
   margin: 12px 0;
   justify-content: center;
-}
-.tabs {
-  margin: 14px 0;
-  flex-wrap: wrap;
-  gap: 4px;
-}
-.tabs button {
-  padding: 4px 8px;
 }
 pre {
   white-space: pre-wrap;
@@ -410,13 +392,37 @@ body {
   text-align: center;
   font-size: 15px;
 }
+main > section {
+  container-type: inline-size;
+}
 #find {
-  margin: 0 0 0 auto;
-  width: min(48%, 320px);
+  margin: 0;
+  flex: 1;
+  max-width: 360px;
   min-width: 0;
 }
-header #new {
-  margin-left: 0;
+#find input {
+  min-width: 0;
+}
+#page-tools:empty {
+  display: none;
+}
+#page-tools {
+  min-width: 0;
+}
+section header #new {
+  margin-left: auto;
+}
+@container (max-width: 510px) {
+  section header {
+    gap: 5px;
+  }
+  #new span {
+    display: none;
+  }
+  #menu, #new {
+    padding-inline: 5px;
+  }
 }
 @media (min-width: 781px) {
   .rail {
@@ -531,16 +537,22 @@ article {
   overflow-wrap: anywhere;
 }
 aside header {
-  min-height: 64px;
-  height: auto;
-  padding: 8px 0;
+  flex: none;
+  height: 52px;
+  margin-bottom: 8px;
 }
-aside header h2 {
-  white-space: normal;
-  overflow-wrap: anywhere;
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 3;
+#close {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  font-size: 18px;
+  color: var(--muted);
+}
+#close:hover {
+  color: var(--ink);
 }
 .group {
   display: flex;
@@ -697,14 +709,8 @@ dd {
     font-size: 9px;
     padding-inline: 4px;
   }
-  #find {
-    flex: 1;
-  }
   header {
     gap: 6px;
-  }
-  header h1 {
-    font-size: 15px;
   }
   dt {
     max-width: 96px;
@@ -966,8 +972,7 @@ main.workspace-app {
 
 /* Keep trace controls reachable while scrolling long conversations. */
 aside:has(.trace-stream),
-article:has(.trace-stream),
-article > div:has(> .trace-stream) {
+article:has(.trace-stream) {
   display: flex;
   flex-direction: column;
   min-height: 0;
@@ -975,8 +980,7 @@ article > div:has(> .trace-stream) {
 aside:has(.trace-stream) {
   padding-bottom: 0;
 }
-article:has(.trace-stream),
-article > div:has(> .trace-stream) {
+article:has(.trace-stream) {
   flex: 1;
 }
 .trace-stream {
@@ -991,7 +995,13 @@ article > div:has(> .trace-stream) {
   margin: 4px auto;
   color: var(--muted);
 }
-.trace-latest {
-  margin-left: auto;
-  color: var(--ink);
+.trace-meta {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+.trace-meta small {
+  overflow: hidden;
+  text-overflow: ellipsis;
 }

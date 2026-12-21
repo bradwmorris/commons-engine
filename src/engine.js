@@ -87,7 +87,7 @@ const cap = (k) => k.charAt(0).toUpperCase() + k.slice(1);
 const label = (k) =>
   ({
     entity: "Entities",
-    users: "People & agents",
+    users: "Users",
     overlay: "Overlay",
     schema: "Schema",
     links: "Connections",
@@ -150,7 +150,7 @@ function applyWorkspace(config) {
 }
 // Optional trusted workspace code. No UI files load on a standard installation.
 let ui = {};
-let pageController, panelController;
+let pageController, panelController, pageSearch;
 function context(signal) {
   return {
     api,
@@ -264,10 +264,8 @@ async function start() {
   const items = [
     "inbox",
     ...Object.keys(config.types),
-    "background",
     "links",
     "users",
-    "overlay",
     "schema",
   ];
   for (const k of items) {
@@ -365,14 +363,22 @@ function recordLink(r, title) {
   link.title = title;
   return link;
 }
-function modelName(model) {
-  // Older captures stored the provider and model as a JSON string.
-  if (typeof model === "string" && model.trimStart().startsWith("{")) {
-    try {
-      return JSON.parse(model).id || model;
-    } catch {}
+function detailLink(id) {
+  const link = recordLink({ id }, "ID: " + id.slice(0, 5));
+  link.className = "identifier";
+  // Keep the full-ID shortcut on the current record and native link actions elsewhere.
+  if (link.hash === location.hash) {
+    link.title = "Copy full ID " + id;
+    link.onclick = (event) => {
+      if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      event.preventDefault();
+      copyValue(id, "Full ID copied");
+    };
+  } else {
+    link.title = "Open record " + id;
   }
-  return model;
+  link.setAttribute("aria-label", link.title);
+  return link;
 }
 function objectRow(o) {
   const line = el("div", null, "row object");
@@ -589,7 +595,7 @@ function connections(o) {
 }
 function detailsPage(o, target) {
   const bar = el("div", null, "group");
-  bar.append(badge(o.kind), identifier(o.id));
+  bar.append(badge(o.kind), detailLink(o.id));
   if (o.fields.review_state)
     bar.append(el("small", words(o.fields.review_state)));
   if (me.scope === "write") bar.append(button("Edit", () => edit(o)));
@@ -1050,15 +1056,17 @@ async function list(background = false) {
   const { signal } = pageController;
   renderSchema = null;
   const input = $("#find input");
+  pageSearch = null;
+  $("#page-tools").replaceChildren();
   input.oninput = null;
   input.placeholder =
-    kind === "schema" ? "Find a table, view or field" : "Search the workspace";
+    kind === "schema" ? "Find a table, view or field" : "Search";
   const q = kind === "schema" ? "" : input.value.trim();
   const name = q ? "search" : kind;
   document
     .querySelectorAll("nav button[data-kind]")
     .forEach((b) => b.classList.toggle("active", b.dataset.kind === name));
-  $("main > section > header > h1").textContent = label(name);
+  $("main > section").setAttribute("aria-label", label(name));
   $("#new").hidden =
     name === "trace" ||
     (!(name in config.types) && !(name === "users" && me.role === "owner")) ||
@@ -1066,8 +1074,22 @@ async function list(background = false) {
   const override = Object.hasOwn(ui.pages || {}, name) && ui.pages[name];
   if (override) {
     $("#pager").replaceChildren();
-    if (await mount(override, $("#list"), signal, { kind: name, query: q }))
+    const toolbar = el("div");
+    let filter;
+    const props = {
+      kind: name, query: q, toolbar,
+      onSearch(fn) { filter = fn; },
+    };
+    if (await mount(override, $("#list"), signal, props)) {
+      if (signal.aborted) return;
+      if (toolbar.hasChildNodes()) $("#page-tools").append(toolbar);
+      if (filter) {
+        pageSearch = () => filter(input.value.trim());
+        input.oninput = pageSearch;
+        pageSearch();
+      }
       return;
+    }
     if (signal.aborted) return;
   }
   let params = new URLSearchParams({
@@ -1322,27 +1344,20 @@ function spanRow(id, e) {
 }
 
 // Keep the current DOM when the user is reading older spans or has a row open.
-async function traceReader(id, event, target, tabs, body, tab, seq) {
+async function traceReader(id, event, target, seq) {
   const url = "runs/" + id + "?";
   const first = await api(
     url + (event ? "event_id=" + encodeURIComponent(event) : "tail=1"),
   );
-  if (seq !== epoch || !body.isConnected) return;
+  if (seq !== epoch || !target.isConnected) return;
   const info = el("small");
-  const meta = el("div");
-  meta.append(identifier(id), " ", info);
-  target.prepend(meta);
+  const meta = el("div", null, "trace-meta");
+  meta.append(detailLink(id), info);
   const stream = el("div", null, "trace-stream");
   stream.tabIndex = 0;
   stream.setAttribute("aria-label", "Conversation spans");
   const earlier = button("Earlier ↓", () => load("before"));
   const later = button("↑ Later", () => load("after"));
-  const latest = button("↑ Latest", () => {
-    history.replaceState(null, "", "#" + id);
-    if (event || end < total || first.evidence_only) openItem(id);
-    else jumpToLatest();
-  });
-  latest.className = "trace-latest";
   const entries = el("div");
   stream.append(later, entries, earlier);
   let start = first.offset,
@@ -1355,23 +1370,15 @@ async function traceReader(id, event, target, tabs, body, tab, seq) {
   function jumpToLatest() {
     stream.scrollTop = 0;
     previous = stream.scrollTop;
-    latest.textContent = "↑ Latest";
   }
   function update(r) {
     total = r.event_count;
     const title = r.source_title || r.title;
     if (title && current?.id === id)
       $("aside h2").textContent = $("aside h2").title = title;
-    info.textContent = [
-      r.agent,
-      modelName(r.model),
-      r.total_tokens == null
-        ? "Tokens unknown"
-        : r.total_tokens.toLocaleString() + " tokens",
-      total + " spans",
-    ]
-      .filter(Boolean)
-      .join(" · ");
+    info.textContent = r.total_tokens == null
+      ? "Tokens unknown"
+      : r.total_tokens.toLocaleString() + " tokens";
     earlier.hidden = first.evidence_only || start === 0;
     later.hidden = first.evidence_only || end >= total;
   }
@@ -1432,7 +1439,6 @@ async function traceReader(id, event, target, tabs, body, tab, seq) {
             if (active() && pinned()) load("poll");
           }, 0);
       }
-      if (poll && !follow && r.events.length) latest.textContent = "↑ New";
     } catch (error) {
       if (active() && !poll) notice(error.message);
     } finally {
@@ -1444,7 +1450,6 @@ async function traceReader(id, event, target, tabs, body, tab, seq) {
     if (y > previous && stream.scrollHeight - y - stream.clientHeight < 180)
       load("before");
     if (y < previous && pinned()) load("after");
-    if (pinned() && end === total) latest.textContent = "↑ Latest";
     previous = y;
   };
   const poll = () => {
@@ -1452,28 +1457,20 @@ async function traceReader(id, event, target, tabs, body, tab, seq) {
     if (!event || end === total) load("poll");
   };
   const timer = setInterval(poll, 10000);
-  signal.addEventListener("abort", () => {
-    clearInterval(timer);
-    latest.remove();
-  });
+  signal.addEventListener("abort", () => clearInterval(timer));
   window.addEventListener("focus", poll, { signal });
-  const show = () => {
-    body.append(stream);
-    tabs.append(latest);
-    const selected =
-      event &&
-      [...entries.children].find((node) => node.dataset.eventId === event);
-    if (selected) {
-      selected.open = true;
-      stream.scrollTop =
-        selected.getBoundingClientRect().top -
-        stream.getBoundingClientRect().top +
-        stream.scrollTop;
-      previous = stream.scrollTop;
-    } else jumpToLatest();
-  };
-  tab("Spans", show);
-  show();
+  target.append(meta, stream);
+  const selected =
+    event &&
+    [...entries.children].find((node) => node.dataset.eventId === event);
+  if (selected) {
+    selected.open = true;
+    stream.scrollTop =
+      selected.getBoundingClientRect().top -
+      stream.getBoundingClientRect().top +
+      stream.scrollTop;
+    previous = stream.scrollTop;
+  } else jumpToLatest();
 }
 
 async function openItem(id, event, start = 0) {
@@ -1514,40 +1511,21 @@ async function openItem(id, event, start = 0) {
     if (signal.aborted || seq !== epoch) return;
   }
   if (o.kind !== "trace") return detailsPage(o, $("article"));
-  const target = $("article"),
-    tabs = el("div", null, "tabs"),
-    body = el("div");
-  target.append(tabs, body);
-  const tab = (name, fn) =>
-    tabs.append(
-      button(name, async () => {
-        tabs.querySelector(".trace-latest")?.remove();
-        body.replaceChildren();
-        await fn();
-      }),
-    );
-  if (o.kind === "trace") {
-    await traceReader(id, event, target, tabs, body, tab, seq);
-    if (seq !== epoch || !body.isConnected) return;
-  }
-  tab("Links · " + o.links.length, () => body.append(connections(o)));
-  if (o.artifacts.length)
-    tab("Files", () => o.artifacts.forEach((a) => body.append(fileView(a))));
-  tab("History", async () => body.append(pretty(await api("history/" + id))));
-  if (me.scope === "write") tab("Edit", () => edit(o));
+  return traceReader(id, event, $("article"), seq);
 }
 $("#close").onclick = closePanel;
-$("#copy").onclick = () => copyValue(location.href, "Link copied");
 $("#menu").onclick = () => $("nav").classList.toggle("open");
 $("#new").onclick = () => (kind === "users" ? memberForm() : edit({ kind }));
 $("#find").onsubmit = (e) => {
   e.preventDefault();
   if (kind === "schema") return renderSchema?.();
+  if (pageSearch) return;
   offset = 0;
   list();
 };
 $("#find input").onsearch = () => {
   if (kind === "schema") return renderSchema?.();
+  if (pageSearch) return;
   offset = 0;
   list();
 };

@@ -50,9 +50,11 @@ The entry is a browser JavaScript module. Export just the parts you want to repl
 | --- | --- | --- |
 | `rows.note` | One note row | `record` |
 | `details.note` | The note panel content | `record`, `event`, `start` |
-| `pages.task` | The Tasks list and pager | `kind`, `query` |
+| `pages.task` | The Tasks list and pager | `kind`, `query`, `toolbar`, `onSearch` |
 | `navigation` | The sidebar contents | `items` with keys and labels |
 | `app` | The entire interface, including navigation and routing | Provide your own layout and styles |
+
+Page hooks can append controls to `toolbar` and register `onSearch(callback)` to filter the current page. The callback receives the trimmed search text on mount and on each input. Without a callback, submitting a search searches the workspace.
 
 Set `appearance` in the workspace JSON for colours. An existing `COMMONS_APPEARANCE` palette in the API service environment overrides this value. Restart the service after changing environment settings.
 

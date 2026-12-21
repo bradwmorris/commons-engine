@@ -39,24 +39,23 @@
       <section>
         <header>
           <button id="menu" aria-label="Menu">☰</button>
-          <h1>Traces</h1>
           <form id="find">
             <input
               type="search"
               aria-label="Search"
-              placeholder="Search the workspace"
+              placeholder="Search"
             />
           </form>
-          <button id="new" hidden>＋ New</button>
+          <div id="page-tools"></div>
+          <button id="new" aria-label="New" title="New" hidden>＋<span> New</span></button>
         </header>
         <div id="list"></div>
         <footer id="pager"></footer>
       </section>
       <aside hidden>
         <header>
-          <button id="close" aria-label="Close">×</button>
           <h2></h2>
-          <button id="copy">Copy link</button>
+          <button id="close" aria-label="Close">×</button>
         </header>
         <article></article>
       </aside>
