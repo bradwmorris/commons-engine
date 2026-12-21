@@ -351,7 +351,9 @@ def save(db, j):
 def workspace(c):
     owner = one(c, "SELECT id FROM users WHERE role='owner' ORDER BY id LIMIT 1")
     check(owner, "Missing workspace owner")
-    return str(owner["id"]) + ":" + str(overlay().get("workspace_id", ""))
+    # Keep the original owner-bound job namespace across a workspace rename.
+    namespace = os.getenv("ENGINE_ANALYSE_NAMESPACE") or overlay().get("workspace_id", "")
+    return str(owner["id"]) + ":" + str(namespace)
 
 
 def permission(db, j, p, manual=False):

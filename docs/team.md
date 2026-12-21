@@ -176,3 +176,7 @@ Set `name` in the workspace JSON to change the sidebar label. Add an optional
 ```
 
 Merge these keys into the existing overlay and refresh. Leave `workspace_id` unchanged.
+
+### Preserve analysis history during a workspace rename
+
+If you change an existing workspace ID, set `ENGINE_ANALYSE_NAMESPACE` on the API service to the installation’s original ID before restarting. Keep that value stable for subsequent upgrades. Existing job lookups and retry keys use this namespace together with the original owner ID. Keep each installation's data and analysis volumes separate.

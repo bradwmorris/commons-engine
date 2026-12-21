@@ -123,9 +123,7 @@ function renderBrand({ name, icon }) {
   brand.prepend(svg);
 }
 function applyWorkspace(config) {
-  document.title = config.workspace
-    ? config.workspace + " · Commons"
-    : "Commons Engine";
+  document.title = config.workspace || config.name || "Commons Engine";
   const palette = config.appearance;
   if (!palette) return;
   const tokens = {

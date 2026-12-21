@@ -27,6 +27,14 @@ TEXT = [
 
 
 class Native(TestCase):
+    def test_workspace_rename(self):
+        with patch.object(analyse, "one", return_value={"id": "owner"}), patch.object(
+            analyse, "overlay", return_value={"workspace_id": "new"}
+        ), patch.dict("os.environ", ENGINE_ANALYSE_NAMESPACE="original"):
+            self.assertEqual(analyse.workspace(None), "owner:original")
+            with patch.dict("os.environ", ENGINE_ANALYSE_NAMESPACE=""):
+                self.assertEqual(analyse.workspace(None), "owner:new")
+
     def test_wire(self):
         def rpc(method, **params):
             return covey.rpc(json.dumps(dict(id=1, method=method, params=params)))[
