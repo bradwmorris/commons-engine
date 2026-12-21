@@ -317,3 +317,117 @@ class Judgements(EngineDatabase):
             self.assertEqual(self.owner(j, "resolve")["state"], "closed")
         self.assertEqual(self.act(j)["state"], "closed")
         self.submit.assert_called_once()
+
+    def test_context(self):
+        for args in [
+            dict(context_messages=1),
+            dict(context_roles=["assistant"]),
+            dict(context_messages=True, context_roles=["user"]),
+            dict(context_messages=5, context_roles=["user"]),
+            dict(context_messages=1, context_roles=["tool_call"]),
+            dict(context_messages=1, context_roles=["assistant", "assistant"]),
+        ]:
+            self.post("/analyse", PREVIEW | args, 422)
+        spans = [
+            ("assistant", "Should we ship today?"),
+            ("user", "Yes"),
+            ("assistant", "Delay until Friday?"),
+            ("user", "Yes"),
+            ("assistant", "Ship today or Friday?"),
+            ("user", "Yes"),
+            ("user", "private"),
+            ("user", "Yes"),
+            ("assistant", "following"),
+        ]
+        trace = self.post(
+            "/sync",
+            dict(
+                project="Demo",
+                agent="codex",
+                run_id="approval",
+                spans=[dict(role=k, content=v) for k, v in spans],
+            ),
+        )["trace_id"]
+        opts = dict(
+            question="Does the user approve shipping today?",
+            trace_ids=[trace],
+            contains="Yes",
+            context_messages=2,
+            context_roles=["assistant"],
+        )
+        self.auto()
+        j = self.preview(**opts)
+        self.assertEqual(j["preview"]["context_count"], 3)
+        subset = self.preview(
+            key="subset", event_ids=[j["sample"][1]["event_id"]], **opts
+        )
+        self.assertEqual(subset["sample"], [j["sample"][1]])
+        self.assertEqual(self.act(j)["state"], "preview")
+        self.auto(
+            allow=[
+                self.grant | dict(max_context_messages=1, context_roles=["assistant"]),
+                self.grant | dict(max_context_messages=2, context_roles=["user"]),
+            ]
+        )
+        self.assertEqual(self.act(j)["state"], "preview")
+        self.submit.assert_not_called()
+        self.auto(
+            allow=[
+                self.grant | dict(max_context_messages=2, context_roles=["assistant"])
+            ]
+        )
+        self.assertEqual(self.act(j)["state"], "running")
+        meta, records = self.submit.call_args.args
+        self.assertEqual(
+            [r["content"] for r in records], [r["text"] for r in j["sample"]]
+        )
+        for r, txt in zip(
+            records, [None, spans[4][1], spans[2][1], spans[0][1]], strict=True
+        ):
+            self.assertEqual(
+                json.loads(r["content"].removeprefix(meta["prompt"])),
+                dict(
+                    context=[dict(role="assistant", text=txt)] if txt else [],
+                    target=dict(role="user", text="Yes"),
+                ),
+            )
+            for ref in r["context"]:
+                self.assertEqual(ref["trace_id"], trace)
+                self.assertNotEqual(ref["event_id"], r["event_id"])
+        matches = [
+            {"s.id": i, "verdict": v}
+            for i, v in enumerate(["yes", "yes", "no", "yes"], 1)
+        ]
+        self.poll.return_value = (
+            "complete",
+            dict(matches=matches, model=meta["model"], rows=4),
+        )
+        out = self.act(j, "status")
+        self.assertEqual(
+            [x["match"] for x in out["results"]], [None, None, False, True]
+        )
+        self.assertEqual(out["uncertain_rows"], 2)
+        for bad in [matches[:-1], matches[:-1] + [dict(id=4, verdict="maybe")]]:
+            with self.assertRaises(ValueError):
+                analyse.join(
+                    dict(refs=records, preview=meta),
+                    dict(model=meta["model"], rows=4, matches=bad),
+                )
+
+    def test_context_barrier(self):
+        for role in ["tool_call", "tool_result", "execution", "user"]:
+            record = dict(trace_id="local", revision=1, content="Yes")
+            analyse.contextualize(
+                record,
+                [
+                    dict(role=r, event_id="secret", content="secret")
+                    for r in (role, "assistant")
+                ],
+                dict(
+                    context_messages=2,
+                    context_roles=["assistant"],
+                    question="Ship?",
+                    role="user",
+                ),
+            )
+            self.assertNotIn("secret", json.dumps(record))

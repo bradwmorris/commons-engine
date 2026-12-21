@@ -11,7 +11,7 @@ Commons chooses the rows locally. Quail runs the model part of the query. Qwen r
 
 The agent selects messages locally. It can show the question, sample text, number of messages and traces, whether more rows exist, model, destination and GPU estimate. Previewing costs nothing on Modal. The standard install only previews.
 
-Each message is judged independently. A yes or no answer about a single message can miss context from earlier in the conversation. Check a few matches and misses against their source spans. Count messages and distinct conversations separately.
+By default Qwen sees each message on its own. If a reply only says “yes”, include the question it answers. Check the evidence for a few matches and misses. Count messages and conversations separately.
 
 ## Agent contract
 
@@ -30,7 +30,13 @@ Use the normal Commons Engine MCP connection. This example prepares a local prev
 
 Use one exact project and one role, `user` or `assistant`. Use `Unassigned` for traces with no project. Optional filters include `agent`, `trace_ids` and a literal `contains` string. Engine takes messages from the most recently synced conversations first, newest position first within each conversation. The default is 50 messages, with a maximum of 200 and 512 KiB of selected text. Narrow the selection if needed. Tool results and background jobs are excluded.
 
-The preview shows ten messages at a time. Long samples stop at 1,500 characters. **The full text of each selected message leaves the machine on execution.** A message can include pasted documents or an earlier conversation. The provider also receives the question, fixed instructions and temporary row numbers. Keep secrets out of both the question and the selection.
+The preview shows up to ten complete rows per page. Review every page. **The full text of each selected message leaves the machine on execution.** A message can include pasted documents or an earlier conversation. The provider also receives the question, fixed instructions and temporary row numbers. Keep secrets out of both the question and the selection.
+
+For a user reply, add `"context_messages": 1` and `"context_roles": ["assistant"]` to the preview. Each row shows the exact text sent, including the question, earlier messages and target reply. Evidence links stay local.
+
+- Choose one to four preceding messages from the same trace. Explicitly allow `user`, `assistant` or both. Context stops at tools, missing text or any other role. A context message over 2,000 characters blocks the preview.
+- `contains` filters the targets only. For specific replies, set `trace_ids` to a single trace and pass the target `event_ids` as a list.
+- Contextual results have a `verdict` of `yes`, `no` or `uncertain`. Missing context and ambiguous replies can return `match: null`. Report `uncertain_rows` separately. Follow the links in `context` to check the earlier messages.
 
 Use the returned `id` with `action` set to `run`, `status` or `cancel`. Pass `next_offset` as `offset` to page through status. Reuse the original preview key for retries. A changed selection or model needs a fresh preview. Previews expire after 30 minutes. Completed results include a match flag, trace ID, revision, event ID and relative link for each row.
 
@@ -75,6 +81,8 @@ ENGINE_ANALYSE_POLICY='{"mode":"auto","allow":[{"credential_id":"YOUR-CREDENTIAL
 ```
 
 The server checks each grant as a whole. In this example only that key can run up to 50 user messages from Storefront per request. Anything outside a grant needs the owner’s separate review and approval. The agent still previews first, then requests execution.
+
+The example grants no context. To also allow the preceding assistant message, add `"max_context_messages": 1` and `"context_roles": ["assistant"]` inside the same grant. The row limit counts targets. Each target can send the additional context you allow.
 
 **Automatic runs can incur repeated charges.** No spending cap is required. The default estimate uses 660 seconds at an illustrative $0.001192 per GPU second. Set `COVEY_H100_USD_SECOND` to your own rate. The default concurrency is one. Poll running calls to completion so the server can release the slot. Optional top-level policy keys are `concurrency`, `max_jobs` and `max_estimated_usd`. The last two gate automatic runs against cumulative submissions in this installation’s analysis volume, including manual approvals, pending calls, failures and cancellations. They do not reset monthly. GPU estimates exclude startup, CPU, storage and other charges. Actual charges can differ. Check your Modal account for billing.
 

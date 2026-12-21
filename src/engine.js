@@ -264,16 +264,16 @@ async function start() {
   document.body.style.setProperty("--brand-color", config.theme);
   $("#types").replaceChildren();
   const items = [
+    "inbox",
     ...Object.keys(config.types),
     "background",
-    "inbox",
     "links",
     "users",
     "overlay",
     "schema",
   ];
   for (const k of items) {
-    if (k === "inbox" || k === "users") $("#types").append(el("hr"));
+    if (k === "links" || k === "users") $("#types").append(el("hr"));
     const b = button("", () => go(k));
     b.title = label(k);
     b.setAttribute("aria-label", label(k));
