@@ -31,7 +31,7 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 
-def request(doc=None, path=None, request_key=None):
+def request(doc=None, path=None, request_key=None, *, origin=None):
     url = urlsplit(URL)
     if url.scheme != "https" and not (
         url.scheme == "http" and url.hostname in ("127.0.0.1", "localhost", "::1")
@@ -41,6 +41,8 @@ def request(doc=None, path=None, request_key=None):
     headers["Authorization"] = "Bearer " + (
         os.getenv("ENGINE_KEY") or os.environ["COVEY_WRITE_KEY"]
     )
+    if path == "/objects" and origin:
+        headers["X-Commons-Codex-Thread"], headers["X-Commons-Codex-Store"] = origin
     if request_key:
         headers["Idempotency-Key"] = request_key
     req = urllib.request.Request(
@@ -158,6 +160,7 @@ def verify_guide_root():
     workspace = config.get("workspace_id")
     if not workspace or request(path="/overlay").get("workspace_id") != workspace:
         raise ValueError("Workspace and guide root do not match")
+    return workspace
 
 
 ANALYSE_TOOL = {
@@ -324,7 +327,17 @@ def rpc(line):
                         raise ValueError("Empty write")
                 if not path.startswith("/") or path.startswith("//"):
                     raise ValueError("Invalid path")
-                value = json.dumps(request(data, path, args.get("key")))
+                # A long-lived MCP server cannot use the process's thread ID.
+                # Only per-call host metadata can identify this caller.
+                meta = params.get("_meta")
+                tid = meta.get("threadId") if isinstance(meta, dict) else None
+                if path == "/objects" and tid and os.getenv("ENGINE_GUIDE_ROOT"):
+                    store = verify_guide_root()
+                    value = json.dumps(
+                        request(data, path, args["key"], origin=(tid, store))
+                    )
+                else:
+                    value = json.dumps(request(data, path, args.get("key")))
             elif params["name"] == "read_guide" and os.getenv("ENGINE_GUIDE_ROOT"):
                 value = read_guide(params.get("arguments", {}).get("path"))
             elif params["name"] == "schema":
@@ -347,6 +360,12 @@ def main():
     sub.add_parser("mcp")
     sub.add_parser("schema")
     sub.add_parser("query").add_argument("sql")
+    create = sub.add_parser(
+        "create", help="Create one object from JSON in the selected workspace"
+    )
+    create.add_argument("file")
+    create.add_argument("--workspace", required=True)
+    create.add_argument("--key", required=True)
     sync = sub.add_parser("sync")
     sync.add_argument("agent", choices=["codex", "pi", "claude"])
     sync.add_argument("file")
@@ -371,6 +390,18 @@ def main():
                 }
             if result:
                 print(json.dumps(result), flush=True)
+    elif args.cmd == "create":
+        if (
+            not args.key.strip()
+            or not args.workspace
+            or request(path="/overlay").get("workspace_id") != args.workspace
+        ):
+            raise ValueError("Expected a stable key and the connected workspace ID")
+        with sys.stdin if args.file == "-" else open(args.file, encoding="utf8") as f:
+            doc = json.load(f)
+        tid = os.getenv("CODEX_THREAD_ID")
+        origin = (tid, args.workspace) if tid else None
+        print(json.dumps(request(doc, "/objects", args.key, origin=origin)))
     elif args.cmd == "schema":
         print(SCHEMA, HELP)
     elif args.cmd == "query":

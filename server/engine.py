@@ -420,6 +420,177 @@ def init(c):
                 sync(c, user, json.loads(raw.split("'::jsonb")[0]), name)
 
 
+def codex_identity(c, actor, *, saving):
+    """Default to the same identity. Allow one explicitly paired collector."""
+    cfg = json.loads(os.getenv("ENGINE_CAPTURE_BINDING") or "{}")
+    owner = cfg.get("owner_id")
+    writer = cfg.get("writer_id", owner)
+    current = str(actor["id"])
+    if not owner or current not in (owner, writer):
+        return (current, actor["name"]) if actor["kind"] == "agent" else None
+    if (
+        not cfg.get("store")
+        or cfg["store"] != overlay().get("workspace_id")
+        or current != (writer if saving else owner)
+    ):
+        return None
+    pair = one(
+        c,
+        """SELECT collector.name FROM users collector, users writer
+                  WHERE collector.id=%s AND writer.id=%s AND collector.active
+                  AND writer.active AND writer.kind='agent'""",
+        (owner, writer),
+    )
+    return (writer, pair["name"]) if pair else None
+
+
+def origin_key(writer, run_id):
+    # Longer than public idempotency keys. One indexed queue per actor and run.
+    return "codex:" + digest(json.dumps([writer, run_id]).encode()) * 4
+
+
+def creation_link(c, actor, writer, trace_id, run_id, target, event=None, receipt=None):
+    trace = str(trace_id)
+    row = one(
+        c,
+        """SELECT details FROM changes JOIN visible ON visible.id=%s
+                 WHERE target_ref->>'id'=%s AND actor_id=%s AND action='created'
+                 AND visible.kind<>'trace' FOR UPDATE OF changes""",
+        (target, target, writer),
+    )
+    if not row:
+        return
+    details = row["details"]
+    if details.get("codex_thread") not in (None, run_id):
+        return
+    if event:
+        if details.get("creation_digest") != receipt:
+            return
+    elif details.get("codex_thread") != run_id:
+        return
+    prior = rows(
+        c,
+        """SELECT * FROM links WHERE relation='created'
+                  AND to_ref->>'id'=%s AND to_ref->>'kind'='object' FOR UPDATE""",
+        (target,),
+    )
+    source = ref("object", trace)
+    if event:
+        source.update(kind="span", event_id=event)
+    explanation = "Verified creation receipt" if event else "Originating Codex thread"
+    if not prior:
+        write(
+            c,
+            actor,
+            "links",
+            dict(
+                from_ref=source,
+                relation="created",
+                to_ref=ref("object", target),
+                explanation=explanation,
+            ),
+        )
+    elif (
+        event
+        and len(prior) == 1
+        and prior[0]["from_ref"] == ref("object", trace)
+        and prior[0]["explanation"] == "Originating Codex thread"
+    ):
+        old = prior[0]
+        c.execute(
+            "UPDATE links SET from_ref=%s,explanation=%s,revision=revision+1 WHERE id=%s",
+            (Jsonb(source), explanation, old["id"]),
+        )
+        change(
+            c,
+            actor,
+            ref("link", old["id"]),
+            "update_connection",
+            old["revision"] + 1,
+            previous=old,
+        )
+
+
+def save_origin(c, actor, headers, result):
+    # The random value appears only on the first POST response, never on a
+    # read or retry. A later tool result must match that entire response.
+    target = str(result["id"])
+    run_id = headers.get("x-commons-codex-thread")
+    identity = codex_identity(c, actor, saving=True)
+    if not identity:
+        check(not run_id, code=403)
+        return
+    writer, contributor = identity
+    details = {}
+    if run_id:
+        store = overlay().get("workspace_id")
+        check(store and headers.get("x-commons-codex-store") == store, code=403)
+        try:
+            check(str(UUID(run_id)) == run_id)
+        except ValueError:
+            check(False)
+        details["codex_thread"] = run_id
+        lock = json.dumps((contributor, "codex", run_id))
+        c.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s,0))", (lock,))
+    result["creation_receipt"] = secrets.token_hex(24)
+    details["creation_digest"] = digest(
+        json.dumps(jsonable_encoder(result), sort_keys=True).encode()
+    )
+    c.execute(
+        """UPDATE changes SET details=details||%s WHERE target_ref->>'id'=%s
+                 AND action='created' AND actor_id=%s""",
+        (Jsonb(details), target, actor["id"]),
+    )
+    if not run_id:
+        return
+    run = one(
+        c,
+        """SELECT trace_id FROM runs JOIN visible ON id=trace_id
+              WHERE contributor=%s AND agent='codex' AND run_id=%s""",
+        (contributor, run_id),
+    )
+    if run:
+        creation_link(c, actor, writer, run["trace_id"], run_id, target)
+    else:
+        c.execute(
+            """INSERT INTO request_receipts(actor_id,request_key,request_hash,result_ref)
+                     VALUES (%s,%s,%s,%s) ON CONFLICT(actor_id,request_key) DO UPDATE
+                     SET result_ref=request_receipts.result_ref||excluded.result_ref""",
+            (writer, origin_key(writer, run_id), "pending", Jsonb([target])),
+        )
+
+
+def resolve_origins(c, actor, trace_id, run_id, seq, start, *, drain=True):
+    from server.origins import result_pairs, save_results
+
+    identity = codex_identity(c, actor, saving=False)
+    if not identity:
+        return
+    writer, _ = identity
+    for call, result in result_pairs(seq, start):
+        for saved in save_results(call, result):
+            receipt = digest(json.dumps(saved, sort_keys=True).encode())
+            creation_link(
+                c,
+                actor,
+                writer,
+                trace_id,
+                run_id,
+                saved["id"],
+                result["event_id"],
+                receipt,
+            )
+    if drain and start == 0:
+        pending = one(
+            c,
+            """DELETE FROM request_receipts WHERE actor_id=%s AND request_key=%s
+                      AND request_hash='pending' RETURNING result_ref""",
+            (writer, origin_key(writer, run_id)),
+        )
+        for target in pending["result_ref"] if pending else []:
+            creation_link(c, actor, writer, trace_id, run_id, target)
+
+
 def sync(c, actor, d, who=None):
     who = who or actor["name"]
     agent, rid = d["agent"], d["run_id"]
@@ -496,6 +667,19 @@ def sync(c, actor, d, who=None):
             )
             and (prev["model"] or not d.get("model"))
         ):
+            # Another collector may have persisted this exact prefix first.
+            # Resolve receipts from the stored events without changing the run.
+            if (
+                agent == "codex"
+                and who == actor["name"]
+                and "created" in overlay()["relations"]
+                and any(
+                    x["role"] == "tool_result"
+                    and "creation_receipt" in (x.get("content") or "")
+                    for x in old[: len(seq)]
+                )
+            ):
+                resolve_origins(c, actor, tid, rid, old[: len(seq)], 0, drain=False)
             return dict(trace_id=tid, added=0)
         c.execute(
             """UPDATE runs SET events=%s,total_tokens=greatest(total_tokens,%s),
@@ -516,6 +700,13 @@ def sync(c, actor, d, who=None):
         event_ids=[e["event_id"] for e in seq[len(seq) - added :]],
         total_tokens=tokens,
     )
+    if (
+        added
+        and agent == "codex"
+        and who == actor["name"]
+        and "created" in overlay()["relations"]
+    ):
+        resolve_origins(c, actor, tid, rid, seq, len(seq) - added)
     return dict(trace_id=tid, added=added)
 
 
@@ -1194,6 +1385,12 @@ def dispatch(request, path, doc):
                 )
                 return prev["result_ref"] | {"replay": True}
         result = write(c, actor, path, doc)
+        if (
+            path == "objects"
+            and actor["kind"] == "agent"
+            and "created" in overlay()["relations"]
+        ):
+            save_origin(c, actor, request.headers, result)
         if key:
             add(
                 c,
