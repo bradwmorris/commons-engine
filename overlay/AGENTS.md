@@ -6,3 +6,37 @@ Create and link knowledge within the owner's agreed scope. Re-read before editin
 
 - [Review a trace](skills/trace-review/SKILL.md)
 - [Record evidence](workflows/evidence.md)
+
+## Customize this workspace
+
+Work in this overlay folder alone. Keep a named backup or a private Git commit before editing. If Engine already serves this folder, make a separate draft copy or worktree first. Keep secrets, exports and user records outside the repository. Never publish the overlay by default.
+
+- Edit `config/workspace.json` for the name, appearance, projects, types, relationships and validation. Keep `workspace_id` stable across drafts and upgrades. A separate workspace needs its own ID.
+- Prefer small, additive changes. For example, add `"experiment": {"question":"text","sample_size":"number"}` inside `types`. To reject negative counts, add `"validation":{"experiment":{"sample_size":{"min":0}}}` at the top level, merging with any existing rules. The standard UI picks up new types automatically.
+- Keep `trace`, `note`, `derived_from` and any keys already used by records or integrations. Plan data migrations separately before renaming keys or tightening requirements.
+- Put reusable instructions in `skills/<name>/SKILL.md` and procedures in `workflows/`. Link them from this guide. Review these files before making them available to agents.
+
+## Optional task page
+
+For a fresh draft, copy `examples/task-page/index.js` to `config/ui/index.js` and add `"ui":{"entry":"index.js"}` at the top level of the workspace file. If a UI already exists, merge the task hook into its pages. Add CSS files beside the entry and list them under `ui.styles`. Scope styles to the page.
+
+Only enable code you have reviewed. It runs with the browser user's workspace access. Use plain text for record content, respect read-only access, and stop rendering when the signal is aborted. Opening `/?base=1` skips the custom interface for troubleshooting.
+
+## Verify and hand off
+
+Run these commands from the Engine checkout, replacing `../my-overlay` with this draft's path. They leave the live configuration alone.
+
+```sh
+python3 scripts/overlay.py check ../my-overlay
+python3 scripts/preview.py ../my-overlay --port 8788
+```
+
+The check validates configuration and referenced assets. If Node is available, it also checks the entry as a module with `node --input-type=module --check`. Review the preview with disposable examples. Check **Overlay**, **Schema**, navigation, the changed page, opening a record, and the default interface. Stop the preview when finished.
+
+```sh
+python3 scripts/preview.py ../my-overlay --stop
+```
+
+Show the diff and test results to the owner. Leave installation settings and deployment to the operator. For rollback, restore the previous overlay revision and have the operator reload the API. Verify the active overlay and the changed page again. Configuration rollback leaves record changes in place.
+
+For upgrades, keep this folder and its ID. Run the new Engine version's check and preview against a draft. Review new starter defaults individually, preserve local changes and keep the previous Engine and overlay revisions together for recovery.

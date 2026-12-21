@@ -12,11 +12,13 @@ from datetime import datetime, timezone
 from pathlib import Path
 from uuid import UUID, uuid4
 
+from server.overlay import ASSET, checked_rules
+
 import psycopg
 from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.encoders import jsonable_encoder
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -34,8 +36,12 @@ def check(ok, msg="Invalid input", code=422):
         raise HTTPException(code, msg)
 
 
+def overlay_path():
+    return OVERLAY if OVERLAY.exists() else ROOT / "overlay/workspace.json"
+
+
 def overlay():
-    path = OVERLAY if OVERLAY.exists() else ROOT / "overlay/workspace.json"
+    path = overlay_path()
     data = json.loads(path.read_text())
     check("trace" in data["types"] and "note" in data["types"])
     if palette := os.environ.get("COMMONS_APPEARANCE"):
@@ -903,11 +909,48 @@ def read(c, actor, path, q):
 
 
 def validate_fields(c, kind, fields, prior=None):
-    definitions = overlay()["types"]
+    config = overlay()
+    definitions = config["types"]
     check(kind in definitions, "Unknown object kind")
     check(isinstance(fields, dict))
+    rules = checked_rules(config, kind)
+    for name, rule in rules.items():
+        label = kind + "." + name
+        value = fields.get(name)
+        # Preserve untouched historical values when an overlay tightens its rules.
+        if (
+            prior is not None
+            and type(prior.get(name)) is type(value)
+            and prior.get(name) == value
+        ):
+            continue
+        if rule.get("required"):
+            check(
+                value is not None and (not isinstance(value, str) or value.strip()),
+                label + " is required",
+            )
+        if value is None:
+            continue
+        if "choices" in rule:
+            check(
+                value in rule["choices"],
+                "Invalid choice for " + label,
+            )
+        for bound in ("min", "max"):
+            if bound in rule:
+                limit = rule[bound]
+                check(
+                    type(value) in (int, float)
+                    and (value >= limit if bound == "min" else value <= limit),
+                    f"{label} requires {bound} {limit}",
+                )
     for name, value in fields.items():
-        if prior is not None and name in prior and prior[name] == value:
+        if (
+            prior is not None
+            and name in prior
+            and type(prior[name]) is type(value)
+            and prior[name] == value
+        ):
             continue
         check(not name.startswith("_") and name != "legacy_trace_id", "Reserved field")
         datatype = definitions[kind].get(name)
@@ -1058,6 +1101,29 @@ def write(c, actor, path, d):
     raise HTTPException(404, "Unknown endpoint")
 
 
+def ui_asset(request, filename):
+    # Module and stylesheet requests have no custom API header.
+    with connect() as c:
+        browser_owner(c, request)
+    ui = overlay().get("ui")
+    if not isinstance(ui, dict) or not ASSET.fullmatch(filename):
+        raise HTTPException(404)
+    listed = [ui.get("entry")]
+    for key in ("styles", "assets"):
+        if isinstance(ui.get(key), list):
+            listed.extend(ui[key])
+    directory = overlay_path().parent / "ui"
+    file = directory / filename
+    if (
+        filename not in listed
+        or directory.is_symlink()
+        or file.is_symlink()
+        or not file.is_file()
+    ):
+        raise HTTPException(404)
+    return FileResponse(file)
+
+
 def dispatch(request, path, doc):
     with connect() as c:
         if path == "snapshot" and request.method == "GET":
@@ -1131,6 +1197,10 @@ async def api(request: Request, path: str):
     if request.method == "GET":
         if path in ("", "engine.css", "engine.js"):
             return FileResponse(ROOT / "src" / (path or "engine.html"))
+        if path == "favicon.ico":
+            return Response(status_code=204)
+        if path.startswith("ui/"):
+            return await run_in_threadpool(ui_asset, request, path[3:])
         if path == "health":
             return {"ok": True}
     try:

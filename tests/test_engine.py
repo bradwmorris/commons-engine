@@ -56,7 +56,7 @@ class Capture(unittest.TestCase):
     os.getenv("ENGINE_TEST_DATABASE", "").startswith("engine_test"),
     "Disposable test database required",
 )
-class Workflow(unittest.TestCase):
+class EngineDatabase(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
@@ -103,6 +103,8 @@ class Workflow(unittest.TestCase):
         self.assertEqual(res.status_code, status, res.text)
         return res.json()
 
+
+class Workflow(EngineDatabase):
     def test_direct_browser(self):
         with patch.dict(
             os.environ,

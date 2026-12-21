@@ -30,6 +30,12 @@ Setup creates a private `.env`. To skip the four example conversations, set `CFQ
 
 ## Make it yours
 
+Ask your coding agent to set up a separate overlay. Give it this prompt from the Engine checkout.
+
+> Run `python3 scripts/overlay.py init ../my-overlay` once. Read the new folder’s AGENTS.md. Set the name to Field Lab, add Experiments with a question and a non-negative sample size, and try the example Tasks page. Change only my overlay. Check it and show me a disposable preview before applying anything.
+
+The helper needs Python 3.11 or later. The [overlay guide](docs/team.md#change-the-overlay) covers preview, activation, rollback and upgrades. Without an overlay, the standard UI works as installed.
+
 - [Customise the overlay](https://commons-engine.mintlify.site/customisation) with your projects, record types, skills and workflows.
 - [Explore the schema](https://commons-engine.mintlify.site/ontology). PostgreSQL holds the records. A local volume holds the files.
 - [Find related work](https://commons-engine.mintlify.site/search) with Google's EmbeddingGemma running locally.

@@ -958,3 +958,8 @@ body.monospace .brand-row {
 .overlay-group a {
   color: var(--accent);
 }
+
+main.workspace-app {
+  display: block;
+  overflow: auto;
+}

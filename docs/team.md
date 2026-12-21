@@ -56,13 +56,101 @@ The helper reads Codex’s local session index once a minute. It writes only the
 
 ## Change the overlay
 
-Edit the fictional starter in `overlay/workspace.json` or keep your own repository with `config/workspace.json`. Set `ENGINE_OVERLAY_DIR` in the Compose .env file to the absolute path of that config directory and recreate the API container. Compose mounts the directory read-only. Keep secrets outside it. Open **Overlay** at `/#overlay` and verify the active configuration.
+### Give your agent its own folder
 
-Use a stable `workspace_id` for the installation and edit `workspace` to change its display name. Define projects, types and relations. Fields support text, number, boolean, user and json. Keep the trace and note keys, the derived_from relation and any keys already in use. Removing a type keeps existing records searchable. Restore its definition to edit them.
+Run this once from the Engine checkout with Python 3.11 or later.
 
-Set `appearance` in the JSON for custom colors. To reuse an existing palette, supply `COMMONS_APPEARANCE` as a JSON object via the API service’s private Compose `env_file` override. This replaces the file palette. Recreate the API container after changing environment settings.
+```sh
+python3 scripts/overlay.py init ../my-overlay
+```
 
-For a local agent, optionally set `ENGINE_GUIDE_ROOT` to the repository root containing `config/workspace.json` when launching the MCP client. It checks the workspace ID against the API before serving. Call `read_guide` without a path to list available guides, skills and workflows. Pass a listed path to read it. Review this material before sharing it. The application does not install skills on the host.
+Give your coding agent access to the new folder. It contains `AGENTS.md`, `config/workspace.json`, skills, workflows and a small example page. The standard interface stays in place. Keep this folder private and under separate version control. Use a new folder for each workspace.
+
+### Ask for a change
+
+> Read AGENTS.md. Call this workspace Field Lab. Add Experiments with a question and sample size. Require the question and reject negative sample sizes. Let an experiment link to a source using “tests”. Try the example Tasks page. Change only the overlay and show me a preview.
+
+The agent can add this type inside `types` and append `tests` to `relations`.
+
+```json
+{"experiment": {"question": "text", "sample_size": "number"}}
+```
+
+These rules go under the top-level `validation` key.
+
+```json
+{
+  "experiment": {
+    "question": {"required": true},
+    "sample_size": {"min": 0}
+  }
+}
+```
+
+Use `choices` for a list of allowed text values, `min` and `max` for numbers, and `required` for a value that must be present. Engine checks new records and changed values. Tightening a rule leaves older values intact. Check existing records before renaming or removing fields.
+
+Fields can be `text`, `number`, `boolean`, `user` or `json`. Keep the `trace` and `note` types and the `derived_from` relationship. Keep `workspace_id` stable. Change `name` for the sidebar and `workspace` for the workspace label.
+
+### Replace as much of the interface as you want
+
+To try one page, copy `examples/task-page/index.js` from your overlay into `config/ui/index.js`. Set `"ui": {"entry": "index.js"}` in `config/workspace.json`. The rest of the interface stays the same.
+
+The entry is a browser JavaScript module. Export just the parts you want to replace.
+
+| Key | What it replaces | Extra inputs |
+| --- | --- | --- |
+| `rows.note` | One note row | `record` |
+| `details.note` | The note panel content | `record`, `event`, `start` |
+| `pages.task` | The Tasks list and pager | `kind`, `query` |
+| `navigation` | The sidebar contents | `items` with keys and labels |
+| `app` | The entire interface, including navigation and routing | Provide your own layout and styles |
+
+Set `appearance` in the workspace JSON for colours. An existing `COMMONS_APPEARANCE` palette in the API service environment overrides this value. Restart the service after changing environment settings.
+
+Use any defined type in place of `note` or `task`. This example replaces the whole interface.
+
+```js
+export default {
+  async app({ root, api }) {
+    const heading = document.createElement("h1")
+    heading.textContent = (await api("overlay")).name
+    root.append(heading)
+  }
+}
+```
+
+Each function receives a detached `root` to fill, `config`, `me`, `api`, `notify(message)` and an abort `signal`. Append content before returning. Stop pending work when the signal aborts. Inside the standard interface, use `go("task")`, `open(id)` and `refresh()` to switch pages, open the side panel and reload the list.
+
+Use `api("objects?kind=task")` to read records. A second argument sends a POST. Send the current revision for edits and handle conflicts. Respect `me.scope`. Use `textContent` for record text.
+
+Keep files directly in `config/ui/`. Declare optional styles in `ui.styles` and imported modules, images or fonts in `ui.assets`, each as a list of filenames. Use relative module imports. Scope CSS to your view. Only run reviewed code. It has the browser user’s access to the workspace.
+
+### Preview and apply
+
+Edit a separate draft if the current folder is already mounted. Mounted files can affect your workspace immediately. Run these commands from Engine with the draft path.
+
+```sh
+python3 scripts/overlay.py check ../my-overlay
+python3 scripts/preview.py ../my-overlay
+```
+
+The check validates the configuration and declared files. Node, when installed, checks JavaScript syntax. Open [the preview](http://127.0.0.1:8788). It uses its own database, files and example conversations. Check the name and **Schema**, create a test record, try an invalid value and open a task. Visit `/?base=1` to bypass custom UI code.
+
+Use `--port 8789` if the preview port is taken. If Docker has exhausted its network pools, add `--subnet` with an unused private subnet. Keep it separate from the installation’s network. Stop the preview with the same folder path. This removes its disposable volumes.
+
+```sh
+python3 scripts/preview.py ../my-overlay --stop
+```
+
+To activate a reviewed version, set `ENGINE_OVERLAY_DIR` in Engine’s private `.env` to the absolute path of the overlay’s **config** directory. Run `docker compose up -d --wait api`. Check **Overlay**, **Schema** and a record in the live workspace. Keep keys and private records outside the overlay.
+
+To roll back, point that setting at the previous overlay’s config directory, or remove the setting for the stock installation. Run the same Compose command. Data changes remain in the database.
+
+For upgrades, keep the overlay folder, the installation’s `.env`, Compose project name and volumes. Back up the installation. Check and preview a copy of the overlay with the new Engine version, then rebuild with `docker compose up -d --build --wait`. Check the workspace ID and open an existing record.
+
+### Give an agent the workspace guides
+
+Set `ENGINE_GUIDE_ROOT` to the overlay root when launching the local MCP client. It checks the workspace ID against the API. Call `read_guide` without a path to list guides, skills and workflows. Pass a listed path to read it. Review the files before sharing them.
 
 ## Paged analytics reads
 

@@ -22,6 +22,7 @@ function applyMode() {
     ? preferredMode === "dark"
     : Boolean(workspaceAppearance || systemDark.matches);
   document.documentElement.dataset.mode = dark ? "dark" : "light";
+  if (!$("#appearance")) return;
   $("#appearance").title = $("#appearance span").textContent = dark
     ? "Light mode"
     : "Dark mode";
@@ -101,8 +102,14 @@ function renderBrand({ name, icon }) {
   brand.title = label;
   if (typeof icon?.path !== "string" || !icon.path.trim()) return;
   const box = icon.viewBox;
-  if (!Array.isArray(box) || box.length !== 4 || !box.every(Number.isFinite) ||
-      box[2] <= 0 || box[3] <= 0) return;
+  if (
+    !Array.isArray(box) ||
+    box.length !== 4 ||
+    !box.every(Number.isFinite) ||
+    box[2] <= 0 ||
+    box[3] <= 0
+  )
+    return;
   // Accept path geometry only. Never inject overlay markup or fetch a logo URL.
   const ns = "http://www.w3.org/2000/svg";
   const svg = document.createElementNS(ns, "svg");
@@ -143,10 +150,111 @@ function applyWorkspace(config) {
   workspaceAppearance = palette;
   applyMode();
 }
+// Optional trusted workspace code. No UI files load on a standard installation.
+let ui = {};
+let pageController, panelController;
+function context(signal) {
+  return {
+    api,
+    config,
+    me,
+    signal,
+    open: navigate,
+    go,
+    refresh: list,
+    notify: notice,
+  };
+}
+function go(next) {
+  kind = next;
+  offset = 0;
+  $("#find input").value = "";
+  $("nav").classList.remove("open");
+  closePanel();
+  return list();
+}
+function fallback(error) {
+  console.warn("Workspace UI", error);
+  notice("Using the default view. Open /?base=1 to skip workspace UI.");
+}
+async function loadUI() {
+  if (!config.ui || new URLSearchParams(location.search).get("base") === "1")
+    return;
+  const links = [];
+  const asset = (name, ext) => {
+    if (
+      typeof name !== "string" ||
+      !/^[\w-]+(?:[.-][\w-]+)*$/.test(name) ||
+      !name.endsWith(ext)
+    )
+      throw Error("Invalid UI filename");
+    return "/ui/" + name;
+  };
+  try {
+    const { entry, styles = [] } = config.ui;
+    await Promise.all(
+      styles.map(
+        (name) =>
+          new Promise((resolve, reject) => {
+            const link = el("link");
+            link.rel = "stylesheet";
+            link.dataset.overlayStyle = "";
+            link.href = asset(name, ".css");
+            link.onload = resolve;
+            link.onerror = () => reject(Error("Stylesheet unavailable"));
+            links.push(link);
+            document.head.append(link);
+          }),
+      ),
+    );
+    if (entry) {
+      const mod = await import(asset(entry, ".js"));
+      if (!mod.default || typeof mod.default !== "object")
+        throw Error("Expected a default UI export");
+      ui = mod.default;
+    }
+  } catch (error) {
+    links.forEach((link) => link.remove());
+    fallback(error);
+  }
+}
+// Build off-screen. A slow render must never replace the next page.
+async function mount(hook, target, signal, props = {}) {
+  if (!hook) return false;
+  const root = el("div");
+  try {
+    await hook({ ...context(signal), root, ...props });
+    if (signal.aborted) return false;
+    if (!root.hasChildNodes()) throw Error("Empty UI view");
+    target.replaceChildren(root);
+    return true;
+  } catch (error) {
+    if (!signal.aborted) fallback(error);
+    return false;
+  }
+}
+
 async function start() {
   me = await api("me");
   config = await api("overlay");
   applyWorkspace(config);
+  await loadUI();
+  if (ui.app) {
+    const shell = $("main");
+    if (await mount(ui.app, shell, new AbortController().signal)) {
+      document.querySelector('link[href="/engine.css"]').disabled = true;
+      shell.classList.add("workspace-app");
+      return;
+    }
+    document
+      .querySelectorAll("link[data-overlay-style]")
+      .forEach((link) => link.remove());
+    ui = {};
+  }
+  window.onhashchange = follow;
+  window.onkeydown = (e) => {
+    if (e.key === "Escape" && !$("aside").hidden) closePanel();
+  };
   renderBrand(config);
   if (me.scope === "read") {
     const status = el("span", "Read only");
@@ -155,7 +263,7 @@ async function start() {
   }
   document.body.style.setProperty("--brand-color", config.theme);
   $("#types").replaceChildren();
-  for (const k of [
+  const items = [
     ...Object.keys(config.types),
     "background",
     "inbox",
@@ -163,22 +271,22 @@ async function start() {
     "users",
     "overlay",
     "schema",
-  ]) {
+  ];
+  for (const k of items) {
     if (k === "inbox" || k === "users") $("#types").append(el("hr"));
-    const b = button("", () => {
-      kind = k;
-      offset = 0;
-      $("#find input").value = "";
-      $("nav").classList.remove("open");
-      closePanel();
-      list();
-    });
+    const b = button("", () => go(k));
     b.title = label(k);
     b.setAttribute("aria-label", label(k));
     b.append(el("i", icons[k] || "•"), el("span", label(k)));
     b.dataset.kind = k;
     $("#types").append(b);
   }
+  if (
+    await mount(ui.navigation, $("nav"), new AbortController().signal, {
+      items: items.map((key) => ({ key, label: label(key) })),
+    })
+  )
+    $("nav").classList.remove("rail");
   if (location.hash === "#overlay") kind = "overlay";
   if (location.hash.startsWith("#schema/")) kind = "schema";
   await list();
@@ -725,6 +833,7 @@ function schemaBrowser(out, catalog) {
     .map((t) => ({ ...t, key: t.name, group: t.kind + "s" }))
     .sort((a, b) => order.indexOf(a.key) - order.indexOf(b.key));
   for (const [type, fields] of Object.entries(config.types)) {
+    const rules = config.validation?.[type] || {};
     entries.push({
       key: "type/" + type,
       name: cap(type),
@@ -735,6 +844,7 @@ function schemaBrowser(out, catalog) {
           name,
           type,
           target: type === "user" ? "users.id" : null,
+          rule: rules[name],
         }),
       ),
     });
@@ -784,7 +894,7 @@ function schemaBrowser(out, catalog) {
     for (const name of [
       custom ? "Field" : "Column",
       "Type",
-      item.kind === "Table" ? "Constraint" : "",
+      item.kind === "Table" ? "Constraint" : custom ? "Rules" : "",
       "References",
     ]) {
       if (name) head.append(el("th", name));
@@ -802,6 +912,17 @@ function schemaBrowser(out, catalog) {
           : c.nullable
             ? "Optional"
             : "Required";
+      if (custom) {
+        const rule = c.rule || {};
+        row.insertCell().textContent = [
+          rule.required ? "Required" : "Optional",
+          rule.choices?.join(", "),
+          rule.min != null && "Min " + rule.min,
+          rule.max != null && "Max " + rule.max,
+        ]
+          .filter(Boolean)
+          .join(" · ");
+      }
       const reference = row.insertCell();
       reference.className = "reference";
       if (c.target) reference.append(link(c.target.split(".")[0], c.target));
@@ -894,6 +1015,9 @@ function showOverlay(out, data) {
 let renderSchema;
 async function list() {
   const seq = ++listEpoch;
+  pageController?.abort();
+  pageController = new AbortController();
+  const { signal } = pageController;
   renderSchema = null;
   const input = $("#find input");
   input.oninput = null;
@@ -902,13 +1026,20 @@ async function list() {
   const q = kind === "schema" ? "" : input.value.trim();
   const name = q ? "search" : kind;
   document
-    .querySelectorAll("#types button")
+    .querySelectorAll("nav button[data-kind]")
     .forEach((b) => b.classList.toggle("active", b.dataset.kind === name));
-  $("h1").textContent = label(name);
+  $("main > section > header > h1").textContent = label(name);
   $("#new").hidden =
     name === "trace" ||
     (!(name in config.types) && !(name === "users" && me.role === "owner")) ||
     me.scope !== "write";
+  const override = Object.hasOwn(ui.pages || {}, name) && ui.pages[name];
+  if (override) {
+    $("#pager").replaceChildren();
+    if (await mount(override, $("#list"), signal, { kind: name, query: q }))
+      return;
+    if (signal.aborted) return;
+  }
   let params = new URLSearchParams({
     offset,
     q,
@@ -963,6 +1094,16 @@ async function list() {
       );
       continue;
     }
+    const rowHook = Object.hasOwn(ui.rows || {}, o.kind) && ui.rows[o.kind];
+    if (rowHook) {
+      const container = el("div", null, "row");
+      container.dataset.id = o.id;
+      if (await mount(rowHook, container, signal, { record: o })) {
+        out.append(container);
+        continue;
+      }
+      if (signal.aborted) return;
+    }
     out.append(objectRow(o));
   }
   if (name !== "users")
@@ -972,6 +1113,7 @@ async function list() {
     });
 }
 function resetPanel() {
+  panelController?.abort();
   for (const a of document.querySelectorAll("article a[download]"))
     URL.revokeObjectURL(a.href);
 }
@@ -989,7 +1131,7 @@ function closePanel() {
   document.querySelector(".row.selected")?.classList.remove("selected");
   epoch++;
   $("aside").hidden = true;
-  history.replaceState(null, "", location.pathname);
+  history.replaceState(null, "", location.pathname + location.search);
 }
 function navigate(id, event) {
   location.hash = id + (event ? "/" + encodeURIComponent(event) : "");
@@ -1101,6 +1243,17 @@ async function openItem(id, event, start = 0) {
   document
     .querySelectorAll(".row[data-id]")
     .forEach((b) => b.classList.toggle("selected", b.dataset.id === id));
+  const detailHook =
+    Object.hasOwn(ui.details || {}, o.kind) && ui.details[o.kind];
+  if (detailHook) {
+    panelController = new AbortController();
+    const { signal } = panelController;
+    if (
+      await mount(detailHook, $("article"), signal, { record: o, event, start })
+    )
+      return;
+    if (signal.aborted || seq !== epoch) return;
+  }
   if (o.kind !== "trace") return detailsPage(o, $("article"));
   const target = $("article"),
     tabs = el("div", null, "tabs"),
@@ -1232,10 +1385,6 @@ $("#find input").onsearch = () => {
   if (kind === "schema") return renderSchema?.();
   offset = 0;
   list();
-};
-window.onhashchange = follow;
-window.onkeydown = (e) => {
-  if (e.key === "Escape" && !$("aside").hidden) closePanel();
 };
 // Clear any key left in this tab by the previous release.
 try {
