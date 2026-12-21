@@ -63,6 +63,26 @@ def check_reader(browser, url, key, width):
         with urlopen(req) as res:
             return json.load(res)["trace_id"]
 
+    if width == 1180:
+        # Supply a local image so the check exercises decoding under the UI CSP.
+        req = Request(
+            url + "/users",
+            data=json.dumps(
+                dict(
+                    kind="agent",
+                    name="codex",
+                    profile=dict(
+                        avatar_image="iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNQqN0CAAISAVIk1A0oAAAAAElFTkSuQmCC"
+                    ),
+                )
+            ).encode(),
+            headers={
+                "Authorization": "Bearer " + key,
+                "Content-Type": "application/json",
+            },
+        )
+        with urlopen(req) as res:
+            assert res.status == 200
     tid = sync(130)
     page = browser.new_page(viewport=dict(width=width, height=760))
     errors = []
@@ -84,6 +104,12 @@ def check_reader(browser, url, key, width):
         return stream.evaluate("s => s.scrollTop < 2")
 
     last(130)
+    faces = page.locator("aside header .face")
+    assert faces.count() == 2
+    assert faces.first.get_attribute("data-kind") == "human"
+    faces.last.locator("canvas").wait_for()
+    assert faces.last.evaluate("e => getComputedStyle(e).borderRadius") == "50%"
+    assert stream.locator("summary .face").count() == 50
     check_order(130, 81)
     assert pinned() and stream.locator("details").count() == 50
     assert sync(131) == tid
@@ -131,9 +157,12 @@ def check_reader(browser, url, key, width):
     assert not stream.is_visible() and not errors, errors
     for kind in ("task", "source"):
         title = "A long record title that must stay on one line " * 4 + "end"
-        record = page.evaluate("""async ([kind,title]) => api("objects", {
+        record = page.evaluate(
+            """async ([kind,title]) => api("objects", {
             kind, title, fields:kind==="task"?{status:"todo"}:{}
-        })""", [kind, title])
+        })""",
+            [kind, title],
+        )
         page.goto(url + "/#" + record["id"])
         heading = page.locator("aside h2")
         heading.wait_for()

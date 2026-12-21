@@ -55,6 +55,8 @@ let kind = "trace",
   epoch = 0,
   listEpoch = 0;
 async function api(path, data) {
+  if (!data && /^(objects|search|links)([/?]|$)/.test(path))
+    path += (path.includes("?") ? "&" : "?") + "participants=1";
   const res = await fetch("/" + path, {
     method: data ? "POST" : "GET",
     headers: {
@@ -151,12 +153,112 @@ function applyWorkspace(config) {
 // Optional trusted workspace code. No UI files load on a standard installation.
 let ui = {};
 let pageController, panelController, pageSearch;
+// Resolve identities inside this workspace only. Aliases affect presentation,
+// never credentials, stored actors or permissions.
+const directory = new Map(), portraits = new Map();
+function indexUsers(users) {
+  directory.clear();
+  for (const user of users) {
+    directory.set(user.id, user);
+    directory.set(user.name, user);
+  }
+}
+function identity(ref) {
+  const user = directory.get(ref);
+  const key = user?.name || ref;
+  const aliases = ui.avatarAliases || {};
+  return (Object.hasOwn(aliases, key) && directory.get(aliases[key])) || user;
+}
+const displayName = (user) => user.profile?.display_name || user.name;
+
+async function portrait(user) {
+  const profile = user.profile || {};
+  let image = profile.avatar_image || profile.source?.avatar_image;
+  if (!image && me.role === "owner") {
+    const file = profile.imported_files?.find(f =>
+      f.state === "complete" && f.metadata?.title === "Historical profile image" &&
+      Number(f.metadata.size_bytes) <= 3000000);
+    if (file) image = (await api("artifacts/" + file.id)).content_base64;
+  }
+  if (typeof image !== "string" || image.length > 4000000 ||
+      !/^(iVBOR|\/9j\/|UklGR)/.test(image)) return;
+  const bytes = Uint8Array.from(atob(image), c => c.charCodeAt(0));
+  const bitmap = await createImageBitmap(new Blob([bytes]));
+  const size = Math.min(bitmap.width, bitmap.height);
+  const canvas = el("canvas");
+  canvas.width = canvas.height = 64;
+  canvas.getContext("2d").drawImage(bitmap, (bitmap.width-size)/2,
+    (bitmap.height-size)/2, size, size, 0, 0, 64, 64);
+  bitmap.close();
+  return canvas;
+}
+function face(user, role) {
+  const name = displayName(user);
+  const initials = name.trim().split(/\s+/).slice(0, 2).map(s => s[0]).join("").toUpperCase();
+  const node = el("span", initials, "face");
+  node.dataset.kind = user.kind;
+  node.title = [name, user.kind, role].filter(Boolean).join(" · ");
+  node.setAttribute("role", "img");
+  node.setAttribute("aria-label", node.title);
+  if (!portraits.has(user.id))
+    portraits.set(user.id, portrait(user).catch(() => null));
+  portraits.get(user.id).then(source => {
+    if (!source) return;
+    const canvas = source.cloneNode();
+    canvas.getContext("2d").drawImage(source, 0, 0);
+    node.replaceChildren(canvas);
+  });
+  return node;
+}
+function agentIdentity(name) {
+  if (!name) return;
+  const user = identity(name);
+  return user?.kind === "agent" ? user : { id: "agent:" + name, name, kind: "agent" };
+}
+function participants(record) {
+  const found = new Map();
+  function add(ref, role) {
+    const user = role === "agent" ? agentIdentity(ref) : identity(ref);
+    if (!user) return;
+    if (!found.has(user.id)) found.set(user.id, {user, role});
+  }
+  if (record.kind === "user") add(record.id);
+  for (const [key, type] of Object.entries(config.types[record.kind] || {}))
+    if (type === "user") add(record.fields?.[key], words(key));
+  if (record.kind === "message") {
+    const {sender, recipients} = record.fields || {};
+    add(sender?.user_id, "sender");
+    if (Array.isArray(recipients))
+      for (const person of recipients) add(person?.user_id, "recipient");
+  }
+  for (const {ref, role} of record.participants || []) add(ref, role);
+  add(record.created_by, "creator");
+  add(record.updated_by, "editor");
+  add(record.contributor, "contributor");
+  add(record.agent, "agent");
+  return [...found.values()].sort((a,b) =>
+    Number(b.user.kind === "human") - Number(a.user.kind === "human"));
+}
+function avatars(record, limit = 3) {
+  const stack = el("span", null, "faces");
+  const people = participants(record);
+  for (const {user, role} of people.slice(0, limit)) stack.append(face(user, role));
+  if (people.length > limit) {
+    const more = el("span", "+" + (people.length - limit), "face");
+    more.title = people.slice(limit).map(({user}) => displayName(user)).join(", ");
+    more.setAttribute("aria-label", more.title);
+    stack.append(more);
+  }
+  return stack;
+}
+
 function context(signal) {
   return {
     api,
     config,
     me,
     signal,
+    avatars,
     open: navigate,
     go,
     refresh: list,
@@ -237,6 +339,7 @@ async function start() {
   config = await api("overlay");
   applyWorkspace(config);
   await loadUI();
+  indexUsers(await api("users"));
   if (ui.app) {
     const shell = $("main");
     if (await mount(ui.app, shell, new AbortController().signal)) {
@@ -301,9 +404,9 @@ function pager(node, start, count, go, more = count === 50) {
 function pretty(v) {
   return el("pre", typeof v === "string" ? v : JSON.stringify(v, null, 2));
 }
-function row(icon, text, meta, fn) {
+function row(user, text, meta, fn) {
   const b = button("", fn, "row");
-  b.append(el("i", icon), el("span", text));
+  b.append(face(identity(user.id)), el("span", text));
   for (const m of meta) if (m) b.append(el("small", m));
   return b;
 }
@@ -393,9 +496,9 @@ function objectRow(o) {
     )
   )
     a.append(el("em", "  " + o.description));
-  line.append(badge(o.kind), identifier(o.id), a);
+  line.append(badge(o.kind), identifier(o.id), avatars(o), a);
   for (const value of [
-    o.agent || o.fields?.status,
+    (identity(o.agent) ? null : o.agent) || o.fields?.status,
     o.synced_at && new Date(o.synced_at).toLocaleDateString(),
   ]) {
     if (value) line.append(el("small", value));
@@ -423,6 +526,7 @@ function fileView(a, current = false, locator) {
           : [a.metadata?.media_type, a.state].filter(Boolean).join(" · "),
       ),
     );
+  box.querySelector("summary").prepend(avatars(a));
   const content = el("div");
   box.append(content);
   let url;
@@ -463,7 +567,7 @@ function endpoint(l, side) {
     meta = l[side + "_label"];
   const kind = ref.kind === "span" ? "span" : meta?.kind || ref.kind;
   const title = meta?.title || words(kind);
-  return { ref, kind, title };
+  return { ref, kind, title, id: ref.id, participants: meta?.participants };
 }
 function destination({ ref, kind, title }) {
   if (kind === "artifact")
@@ -493,11 +597,13 @@ function destination({ ref, kind, title }) {
   return recordLink(ref, title);
 }
 function connectionRow(l, side, showRelation = true) {
-  const { ref, kind, title } = endpoint(l, side);
+  const point = endpoint(l, side);
+  const { ref, kind, title } = point;
   const line = el("div", null, "row object");
   line.append(
     badge(kind),
     identifier(ref.id),
+    avatars(point),
     destination({ ref, kind, title }),
   );
   if (showRelation)
@@ -530,6 +636,7 @@ function connections(o) {
   edges.setAttribute("aria-hidden", "true");
   const center = el("strong", o.title);
   center.title = o.title;
+  center.prepend(avatars(o, 2));
   graph.append(edges, center);
   const items = el("div");
   const nodes = new Map();
@@ -560,7 +667,7 @@ function connections(o) {
         line.setAttribute(k, v);
       edges.append(line);
       const node = destination(point);
-      node.prepend(badge(point.kind));
+      node.prepend(badge(point.kind), avatars(point, 2));
       node.style.left = x + "%";
       node.style.top = y + "%";
       node.title = point.title;
@@ -627,7 +734,9 @@ function detailsPage(o, target) {
     )
       continue;
     const value = el("dd");
-    if (typeof v === "string" && /^https?:\/\//i.test(v)) {
+    if (config.types[o.kind]?.[key] === "user" && identity(v)) {
+      value.append(face(identity(v)), " " + displayName(identity(v)));
+    } else if (typeof v === "string" && /^https?:\/\//i.test(v)) {
       const a = el("a", v);
       a.href = v;
       a.target = "_blank";
@@ -688,8 +797,17 @@ function detailsPage(o, target) {
   target.append(connections(o));
   const history = disclosure("History");
   history.ontoggle = async () => {
-    if (history.open && history.childElementCount === 1)
-      history.append(pretty(await api("history/" + o.id)));
+    if (history.open && history.childElementCount === 1) {
+      for (const change of await api("history/" + o.id)) {
+        const actor = identity(change.actor_id);
+        if (actor) {
+          const by = el("div", null, "group");
+          by.append(face(actor, "actor"), displayName(actor));
+          history.append(by);
+        }
+        history.append(pretty(change));
+      }
+    }
   };
   target.append(history);
 }
@@ -720,9 +838,9 @@ function memberForm() {
   $("article").append(form);
 }
 async function openMember(member) {
-  panel(member.name);
+  panel(displayName(member), {kind: "user", id: member.id});
   const target = $("article");
-  const { imported_files = [], source, ...profile } = member.profile;
+  const { imported_files = [], source, avatar_image, ...profile } = member.profile;
   target.append(pretty({ ...member, profile }));
   if (me.role === "owner") {
     for (const file of imported_files) target.append(fileView(file));
@@ -1142,6 +1260,7 @@ async function list(background = false) {
   }
   if (!data.length)
     out.append(el("small", offset ? "End of list" : "No results"));
+  if (name === "users") indexUsers(data);
   for (const o of data) {
     if (name === "links") {
       const pair = el("div", null, "pair");
@@ -1155,8 +1274,8 @@ async function list(background = false) {
     if (name === "users") {
       out.append(
         row(
-          "◎",
-          o.profile.display_name || o.name,
+          o,
+          displayName(o),
           [o.kind, o.active ? o.role : "Inactive"],
           () => {
             openMember(o);
@@ -1192,8 +1311,10 @@ function resetPanel() {
   for (const a of document.querySelectorAll("article a[download]"))
     URL.revokeObjectURL(a.href);
 }
-function panel(title) {
+function panel(title, record) {
   resetPanel();
+  $("aside header .faces")?.remove();
+  if (record) $("aside h2").before(avatars(record));
   $("aside h2").title = title;
   $("aside").hidden = false;
   $("aside").scrollTop = 0;
@@ -1234,7 +1355,7 @@ function follow() {
   else closePanel();
 }
 function edit(o) {
-  panel(o.id ? "Edit " + o.kind : "New " + o.kind);
+  panel(o.id ? "Edit " + o.kind : "New " + o.kind, o);
   const form = el("form"),
     inputs = {};
   for (const key of [
@@ -1299,12 +1420,13 @@ function pairButton(id, isCall, destination) {
     "trace-pair",
   );
 }
-function spanRow(id, e) {
+function spanRow(id, e, speakers) {
   const details = el("details"),
     summary = el("summary");
   summary.title = e.role.replaceAll("_", " ");
+  const speaker = e.speaker_id ? identity(e.speaker_id) : speakers[e.role];
   summary.append(
-    icon(e.role, e.error),
+    speaker ? face(speaker, e.role) : icon(e.role, e.error),
     el("span", [e.tool, e.content || e.role].filter(Boolean).join(" · ")),
     el(
       "small",
@@ -1382,7 +1504,13 @@ async function traceReader(id, event, target, seq) {
     earlier.hidden = first.evidence_only || start === 0;
     later.hidden = first.evidence_only || end >= total;
   }
-  const rows = (r) => r.events.map((e) => spanRow(id, e)).reverse();
+  const human = participants(current).filter(p =>
+    p.user.kind === "human" && ["speaker", "contributor"].includes(p.role));
+  const speakers = {
+    user: human.length === 1 ? human[0].user : undefined,
+    assistant: agentIdentity(first.agent),
+  };
+  const rows = (r) => r.events.map((e) => spanRow(id, e, speakers)).reverse();
   entries.append(...rows(first));
   update(first);
   const controller = new AbortController();
@@ -1495,7 +1623,7 @@ async function openItem(id, event, start = 0) {
     list();
   }
   current = o;
-  panel(o.source_title || o.title);
+  panel(o.source_title || o.title, o);
   document
     .querySelectorAll(".row[data-id]")
     .forEach((b) => b.classList.toggle("selected", b.dataset.id === id));

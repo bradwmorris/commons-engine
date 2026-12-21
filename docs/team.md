@@ -111,6 +111,10 @@ The entry is a browser JavaScript module. Export just the parts you want to repl
 | `navigation` | The sidebar contents | `items` with keys and labels |
 | `app` | The entire interface, including navigation and routing | Provide your own layout and styles |
 
+Use `avatars(record)` from the hook context next to the record title. For example, `root.append(avatars(record), record.title)` renders a compact group of circular portraits. The shared `api` helper requests `participants=1` on objects, search and connections. This adds saved contributor, speaker and linked user references without copying photos into each row. User fields and the originating conversation can also supply participants.
+
+Set `profile.avatar_image` to a base64 PNG, JPEG or WebP under 3 MB when creating a user. Missing photos fall back to initials. To match a capture provider or a retired account to its current username, export `avatarAliases` from the workspace UI module, for example `avatarAliases: { helper: "team-helper" }`. These aliases only change the display.
+
 Page hooks can append controls to `toolbar` and register `onSearch(callback)` to filter the current page. The callback receives the trimmed search text on mount and on each input. Without a callback, submitting a search searches the workspace.
 
 Set `appearance` in the workspace JSON for colours. An existing `COMMONS_APPEARANCE` palette in the API service environment overrides this value. Restart the service after changing environment settings.

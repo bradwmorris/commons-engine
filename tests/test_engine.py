@@ -150,6 +150,60 @@ class Workflow(EngineDatabase):
                 200,
             )
 
+    def test_participants(self):
+        human = self.client.get("/me").json()["id"]
+        agent = self.post("/users", {"name": "helper", "kind": "agent"})["id"]
+        doc = dict(
+            agent="helper",
+            run_id="session",
+            spans=[
+                dict(role="user", content="Review", speaker_id=human),
+                dict(role="assistant", content="Done", speaker_id=agent),
+            ],
+        )
+        tid = self.post("/sync", doc)["trace_id"]
+        note = self.post("/objects", dict(kind="note", title="Decision"))["id"]
+        self.post(
+            "/links",
+            dict(
+                from_ref=dict(kind="span", id=tid, event_id="event-2"),
+                relation="created",
+                to_ref=engine.ref("object", note),
+            ),
+        )
+
+        def refs(row):
+            return {p["ref"] for p in row["participants"]}
+
+        def get(path):
+            response = self.client.get(path)
+            self.assertEqual(response.status_code, 200, response.text)
+            return response.json()
+
+        self.assertNotIn("participants", get("/objects/" + note))
+        expected = {human, agent, "helper", "owner"}
+        for obj in get("/objects?participants=1"):
+            self.assertEqual(refs(obj), expected)
+        self.assertEqual(refs(get("/search?q=Decision&participants=1")[0]), expected)
+        detail = get("/objects/" + note + "?labels=1&participants=1")
+        self.assertEqual(refs(detail), expected)
+        self.assertEqual(refs(detail["links"][0]["from_label"]), expected)
+        extra = self.post("/users", {"name": "guest", "kind": "human"})["id"]
+        doc["spans"].append(dict(role="user", speaker_id=extra, content="Thanks"))
+        self.post("/sync", doc)
+        self.assertIn(extra, refs(get("/objects/" + note + "?participants=1")))
+        other = self.post("/objects", dict(kind="note", title="Unrelated"))["id"]
+        self.assertNotIn(agent, refs(get("/objects/" + other + "?participants=1")))
+        self.post(
+            "/links",
+            dict(
+                from_ref=engine.ref("object", other),
+                relation="involves",
+                to_ref=engine.ref("user", extra),
+            ),
+        )
+        self.assertIn(extra, refs(get("/objects/" + other + "?participants=1")))
+
     def test_thread_names(self):
         doc = dict(
             agent="codex", run_id="one", spans=[dict(role="user", content="Hello")]

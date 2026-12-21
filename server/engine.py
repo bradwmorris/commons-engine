@@ -1359,7 +1359,12 @@ def dispatch(request, path, doc):
                 ) from exc
         if request.method == "GET":
             check(actor["scope"] != "capture", code=403)
-            return read(c, actor, path, request.query_params)
+            result = read(c, actor, path, request.query_params)
+            if request.query_params.get("participants") == "1":
+                from server.participants import decorate
+
+                return decorate(c, path, result)
+            return result
         check(
             actor["scope"] == "write"
             or (actor["scope"] == "capture" and path == "sync"),
