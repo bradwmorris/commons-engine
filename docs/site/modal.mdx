@@ -1,0 +1,75 @@
+---
+title: "Quail and Qwen on Modal"
+description: "Run a model over selected text using your own Modal account."
+---
+
+Commons chooses the rows locally. Quail runs the model part of the query. Qwen reads the text and returns a judgement for each row. Modal supplies the GPU. Commons joins the results back to the original traces on your machine.
+
+## Check the selection
+
+Finish the [local setup](/analytics). To create a pending query, run the example without `--dry-run`.
+
+```sh
+.venv/bin/python -m server.analytics query "SELECT trace_id FROM messages WHERE AI.IF(PROMPT('Is this about tests? {0}', content))"
+```
+
+Replace `QUERY_ID` with the ID from the previous command. Check the rows, generated SQL, model and cost estimate. Look for credentials and other people’s information. You need permission to share every row.
+
+```sh
+.venv/bin/python -m server.analytics inspect QUERY_ID
+```
+
+If you’re unsure, stop here and run `.venv/bin/python -m server.analytics cancel QUERY_ID`.
+
+## Paid steps
+
+Use your own authenticated Modal workspace. Check for an existing `commons-engine-quail` app and `commons-engine-quail-cache` volume first. If either exists, choose a new `ENGINE_MODAL_APP` name in both the deployment and the local client.
+
+After reviewing provider terms and costs, activate your virtual environment. Copy only the worker into an empty directory. Keep installation settings, job files and traces out of the upload.
+
+```sh
+. .venv/bin/activate
+worker_dir=$(mktemp -d)
+cp server/quail_worker.py "$worker_dir/"
+(cd "$worker_dir" && modal deploy quail_worker.py)
+```
+
+If an older Modal workspace rejects the image builder version, retry from the same clean directory with the newer builder.
+
+```sh
+(cd "$worker_dir" && MODAL_IMAGE_BUILDER_VERSION=2025.06 modal deploy quail_worker.py)
+```
+
+The worker pins quail-engine 0.2.0 with the compatibility fix credited in NOTICE.
+
+## Submit the query
+
+This step sends selected text, sequential IDs and generated SQL to Modal. It can incur GPU charges. Project names and trace links stay local unless they appear in the text.
+
+In your installation directory, replace `QUERY_ID` and `DIGEST` with the values from the reviewed query.
+
+```sh
+.venv/bin/python -m server.analytics approve QUERY_ID DIGEST
+.venv/bin/python -m server.analytics status QUERY_ID
+```
+
+Poll `status` until the results arrive. If the state is `submitting`, check Modal before trying again. Resubmitting could run the job twice.
+
+To see Quail’s plan first, add `--plan-only` to the approval command. Planning also uploads the sample and can incur charges. Wait for `awaiting_approval`, review the plan and approve again without the flag.
+
+## What it costs
+
+The worker uses one H100 per model configuration. It scales down after 60 seconds of inactivity. Execution is limited to 600 seconds with no automatic retries. A cold start can take several minutes.
+
+The local check compares 660 GPU seconds at `COVEY_H100_USD_SECOND` against `COVEY_QUERY_BUDGET_USD` (default $1). Startup, CPU, storage and other charges are extra. **The check cannot cap your bill.** Check Modal for actual spend.
+
+## Limits and results
+
+- Set `COVEY_MODEL` before creating the query. Choose `qwen3.8-27b-fp8` (default) or `qwen3-4b-fp8`.
+- The defaults allow 5,000 input rows, 8 MiB of encoded data and roughly 500,000 text tokens. Filter the input before the model step. A final SQL `LIMIT` only reduces the output.
+- Changed input requires a fresh preview. Pending previews expire after 30 minutes. Keep the local `.jobs` folder private. Saved queries, results and evidence can persist there.
+- Check a sample of the answers against the traces. The evidence preview shows at most 20 matches. `matched_rows` counts all matches before the final SQL runs.
+
+## Can I run Qwen locally?
+
+Local generation is an unsupported extension. To experiment, implement the input and output contract in server/quail_worker.py with a local Quail-compatible backend. Replace the Modal submission and polling calls in an isolated copy of server/analytics.py. Keep the preview, checks, row IDs and local join. Verify with fictional rows before using private data. The standard client has no switch to route paid calls locally.

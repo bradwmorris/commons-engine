@@ -1,0 +1,48 @@
+---
+title: "Set up Commons"
+description: "Run a private workspace on your machine and follow a note back to its evidence."
+---
+
+You need Git, Docker with Compose v2 and internet access for downloads. The base installation runs the app and PostgreSQL. It works without a model account or GPU.
+
+<Warning>
+The browser opens as the owner. Anyone who can reach the port can read and edit everything. Keep it on a trusted machine. Don’t expose the port publicly.
+</Warning>
+
+## Ask your agent
+
+```text
+Install https://github.com/bradwmorris/commons-engine in a new private folder.
+Use the four example sessions. Find the failed tool result and show me the trace.
+Keep secrets private. Leave my logs, agent settings and databases untouched.
+```
+
+## Or run it yourself
+
+If you already use Covey, [make a copy first](/recovery). For a fresh install use a new folder.
+
+```sh
+git clone https://github.com/bradwmorris/commons-engine.git
+cd commons-engine
+docker compose run --rm setup
+```
+
+Setup writes a private `.env` once. Keep it with this installation. Before you start, set `CFQ_EXAMPLES=0` for an empty workspace or change `CFQ_PORT` if 8787 is busy.
+
+```sh
+docker compose up -d --build --wait
+docker compose ps
+```
+
+Check that `api` and `db` are healthy. Open [Commons](http://127.0.0.1:8787) using your chosen port.
+
+## Check that it works
+
+1. Search for **Missing route** in the examples. Open the navigation test.
+2. Expand the failed result. You should see `Missing route /settings`.
+3. Choose **Add linked note**. Save a short explanation of the failure.
+4. Under **Connections**, follow the link back to that result.
+
+Stop with `docker compose down`. Start again with `docker compose up -d --wait`. Your note and link should still be there. Deleting the volumes deletes your data.
+
+Next, [connect an agent](/connect) or [set up your own overlay](/customisation).

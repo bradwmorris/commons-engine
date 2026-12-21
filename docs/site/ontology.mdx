@@ -1,0 +1,43 @@
+---
+title: "Schema"
+description: "Engine defines how records are stored. Your overlay defines what matters to you or your team."
+---
+
+## Three layers
+
+| Layer | Who controls it | Example |
+| --- | --- | --- |
+| 1. Base schema | Commons Engine | The tables that store objects, conversations, links and history |
+| 2. Object types (your ontology) | Your overlay | Tasks, sources, experiments or investments |
+| 3. Fields and relationships | Your overlay | An experiment has a sample size and links to a source that supports it |
+
+Say you want to track experiments. Ask your agent to add an `experiment` type to your [overlay](/customisation) and give it a `sample_size` field. Each experiment is a row in `objects`. Its sample size lives in `objects.fields`. A `supported_by` link connects it to a source.
+
+You can make all three changes without adding a table, a column or a database migration. Overlays can’t create tables.
+
+## What Engine checks
+
+Engine checks field types and relationship names against the active overlay. A number field accepts `30` and rejects `"thirty"`. A rule like “ask me before scheduling a task more than a month out” belongs in your agent instructions. The database won’t enforce that rule.
+
+## Where traces fit
+
+A trace has a place alongside your notes, tasks and sources in `objects`. Its full conversation lives in `runs`. The two share the same ID. Linking a note to a trace doesn’t copy the conversation.
+
+## What gets stored
+
+| Table | Contents |
+| --- | --- |
+| `objects` | Titles, descriptions, bodies, custom fields and revisions |
+| `runs` | Ordered events, source IDs, model and reported token total |
+| `links` | A relationship between two references, with an optional explanation |
+| `artifacts` | File metadata, digest and version references. The bytes live in the file volume. |
+| `users` | People and agents |
+| `credentials` | Hashed keys, scopes, expiry and revocation |
+| `changes` | Who changed what and when |
+| `request_receipts` | Results of writes so retries don’t repeat them |
+
+## What you query
+
+The `traces` view gives you one row per conversation. The `spans` view gives you one row per user message, assistant reply, tool call or result. Use `trace_id` and `event_id` together to cite a specific span. Background jobs and execution telemetry stay out of these views.
+
+[Read the SQL definitions](https://github.com/bradwmorris/commons-engine/blob/main/server/engine.sql) or [try a query](/analytics).

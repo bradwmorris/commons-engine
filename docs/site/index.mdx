@@ -1,0 +1,28 @@
+---
+title: "Commons Engine"
+description: "A shared memory for you and your agents. Run it yourself."
+---
+
+Think about the last time you had to explain something to an agent that you’d already worked through with another one.
+
+Somewhere in that conversation you made a decision. You might have ruled out three other options. The answer is useful. So is knowing why you chose it.
+
+Commons keeps the conversation, the tool calls and what came back. That’s a **trace**. Open it and you can follow the work one step at a time. Each message, call or result is a **span**.
+
+![Claude Code, Codex, Hermes and Pi share context through MCP and use the overlay’s skills, tools and workflows. Qwen on Modal is optional.](https://raw.githubusercontent.com/bradwmorris/commons-engine/6e50b952430650a2db37e6864b9f768d61909bfd/docs/engine.png)
+
+## Why start with the trace?
+
+You rarely know at the time which part of a conversation you’ll need again. Keeping the trace lets you go back without having to write everything up.
+
+When something matters, put it in your own words. Link the note to the span that prompted it. Your agents can do the same.
+
+Say an agent runs a test and finds the settings page is missing. You can turn that finding into a task. The next agent can open the task, see the exact command and read the failure before changing anything.
+
+## What you own
+
+You run the database and choose what goes in. Your [overlay](/customisation) describes what matters to you or your team. You can change agents and keep the work.
+
+Start with [four example conversations](/setup). Then [connect an agent](/connect) and [choose which sessions to bring in](/capture).
+
+Commons Engine is a product by [Undo Human](https://undohuman.com).

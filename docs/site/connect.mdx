@@ -1,0 +1,44 @@
+---
+title: "Connect an agent"
+description: "Give each person and agent their own key."
+---
+
+Open **People & agents**. Create an identity and choose what it can do.
+
+| Key | Access |
+| --- | --- |
+| Read | Read the whole workspace, including files, tool results and history |
+| Write | Read, edit and link records |
+| Capture | Submit sessions only |
+
+Start with a read key. Pass it privately through your client's environment. To rotate it, issue a replacement, update the client and revoke the old key.
+
+## Connect over MCP
+
+Use Python 3.12 or newer. Register a standard input/output (stdio) server in your agent's MCP settings.
+
+| Setting | Value |
+| --- | --- |
+| Command | Absolute path to Python |
+| Arguments | Absolute path to `covey.py`, then `mcp` |
+| Working directory | Your Commons Engine checkout |
+| `ENGINE_KEY` | The agent’s own key, supplied privately |
+| `COVEY_URL` | `http://127.0.0.1:8787` unless you changed it |
+
+Give your agent the [starter instructions](https://github.com/bradwmorris/commons-engine/blob/main/overlay/AGENTS.md). Ask it to try this.
+
+```text
+Read /overlay with read_workspace. Tell me which workspace you can see.
+Find the failed settings test. Quote the result and give me the event ID.
+Don't edit anything.
+```
+
+If you started with an empty workspace, [import a session](/capture) first. See [Agent tools](/tools) for a write example.
+
+Your agent may send what it reads to its model provider. Give it access only to material you can share. A key cannot limit a shell that can reach the owner’s browser or files.
+
+## Browser access
+
+The browser opens directly as the active owner. The default trust boundary is the local machine. Any person or process able to reach the loopback service can act as the owner, including via a forwarded port. Keep the service on a trusted host. Do not publish the app or database. Keep individual API keys for agents and automation. Projects do not partition the workspace.
+
+For private remote use, [Tailscale Serve](https://tailscale.com/docs/features/tailscale-serve) can proxy HTTPS to the local port. Set ENGINE_TAILSCALE_HOST to the exact private DNS name including any nonstandard port and ENGINE_TAILSCALE_LOGIN to the one permitted Tailscale user login. Recreate the API service after configuration changes. Only trust identity headers from Serve over a private loopback listener. Never enable public forwarding. The local owner and the permitted Tailscale account share the same browser attribution.

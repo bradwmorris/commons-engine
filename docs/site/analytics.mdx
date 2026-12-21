@@ -1,0 +1,40 @@
+---
+title: "Query traces"
+description: "Start with SQL. Preview a model question locally."
+---
+
+Ask your agent to run this with [query](/tools) in the example workspace.
+
+```sql
+SELECT link, turn, tool, content
+FROM traces JOIN spans USING(trace_id)
+WHERE error = 1
+```
+
+This finds the failed tool result. For a question like “How often did I ask the agent to check its own work?” you might need to read thousands of messages. You can narrow them down locally and preview what a model would see.
+
+## DataFusion setup
+
+The standard installation has no Modal connection. For advanced SQL or AI previews use a trusted owner account on Mac or Linux with Python 3.12. Start from the extracted folder after the standard setup. The override exposes Postgres on loopback, default 15432. Set CFQ_DB_PORT in .env if occupied. Keep using both files while this option is active. Return to the base configuration with docker compose up -d --wait.
+
+```sh
+docker compose -f compose.yaml -f compose.analytics.yaml up -d --wait
+python3.12 -m venv .venv
+.venv/bin/python -m pip install -r server/requirements-analytics.txt
+.venv/bin/python -m server.analytics query 'SELECT count(*) AS n FROM traces'
+.venv/bin/python -m server.analytics query --dry-run "SELECT trace_id FROM messages WHERE AI.IF(PROMPT('Is this about tests? {0}', content))"
+```
+
+Set COVEY_URL to the viewer URL if you changed ports. The optional stdio command is .venv/bin/python -m server.analytics mcp with this directory as cwd. It uses the database owner in a read-only transaction. Never grant untrusted agents access to the shell, Docker, .env, jobs or Modal credentials. No network MCP listener is required. Use a separate private directory for each installation.
+
+Omit project for the workspace. Use --project with a configured name or Unassigned to filter. A dry run creates an inspectable local AI preview that cannot be approved. Rerun without --dry-run for a new frozen selection awaiting approval. MCP exposes schema, query, query_status and cancel_query. Only the owner CLI can approve. Anyone with equivalent shell access can act as the owner.
+
+## Which rows to use
+
+Postgres executes fixed, parameterized reads for selected columns, workspace and optional project. DataFusion runs the user's SELECT locally. The views are traces, notes, messages, spans, tool_calls, tool_results, user_turns, user_replies, agent_replies and last_replies. Reply views pair adjacent messages after omitting tools. Last replies use the final assistant message.
+
+Use user_turns for every user message, including opening and consecutive turns. It carries the same trace and event fields as messages. The content column retains the raw message. The turn_text column includes the most recent preceding assistant message in that trace when available, then the full current user input. For an unambiguous realtime envelope, it keeps the input and drops transcript history. Ambiguous or malformed wrappers stay intact. User roles can include machine-generated text.
+
+Scope the full period in one SQL query using the message timestamp and the requested time zone. Check coverage locally, including missing timestamps. AI queries support one view, one non-null text column and up to eight AI calls. Combine AI.IF predicates with AND and project AI.CLASSIFY, AI.SCORE, AI.EXTRACT or AI.MAP alongside explicit columns. A projected CASE can guard AI.MAP with an AI.CLASSIFY equality test. MAP allows 1–128 generated tokens. Joins and CTEs are available for local SQL. LIMIT after AI applies to the final result only.
+
+A local preview sends nothing to Modal. Continue to [Quail and Qwen on Modal](/modal) if you want to run the question.

@@ -1,0 +1,51 @@
+---
+title: "Agent tools"
+description: "Read the evidence, then write back a finding."
+---
+
+The [MCP client](/connect) offers four tools by default.
+
+| Tool | Use it to |
+| --- | --- |
+| `schema` | Inspect the SQL views |
+| `query` | Run read-only SQL on a local SQLite copy of trace data |
+| `read_workspace` | Read a path from the API |
+| `write_workspace` | Submit a change with a stable retry key |
+
+Start with `/me` and `/overlay`. Search via `/search?q=checkout`. Open `/objects/UUID` and `/history/UUID` for the record and its edits.
+
+Use `/objects?kind=trace` to find conversations. Add `&background=all` to include background jobs. Page through `/runs/UUID?offset=0&limit=50`. Use `/runs/UUID?event_id=EVENT` to jump to a span.
+
+## Save a note with evidence
+
+Pass this to `write_workspace` with a write key. Choose a unique key for each operation. Reuse it only to retry the exact same write.
+
+```json
+{
+  "path": "/objects",
+  "key": "checkout-finding-001",
+  "data": {
+    "kind": "note",
+    "title": "Missing settings route",
+    "body": "The navigation check failed on /settings.",
+    "evidence": {"kind": "span", "id": "TRACE_UUID", "event_id": "EVENT_ID"}
+  }
+}
+```
+
+Replace the placeholders with the trace and event IDs. Read the returned record and follow the link back to the original result.
+
+## Edit, link or attach a file
+
+- Post changed fields and the current revision to `/objects/UUID`. On a conflict, read the object again.
+- Use `/links` with `from_ref`, `relation`, `to_ref` and an optional explanation. You can reference an object, span, artifact or user.
+- Send `object_id`, `kind`, `content_base64` and metadata to `/artifacts`. Use `supersedes_id` for a new version. Cite the exact version and passage. The API limits the whole request to 32 MiB, including base64 overhead.
+- Read `/artifacts/UUID` for metadata and available bytes.
+
+For direct HTTP requests, use a bearer key. Include `Idempotency-Key` on writes.
+
+## Read a large workspace
+
+Use `/snapshot?offset=0&limit=40`. Save the version and pass it on each subsequent request. Advance to `next_offset` until it’s null. If the selection changes, restart the read.
+
+Use `spans=0`, `transcript=0`, `content=0` or `notes=0` to skip data you don’t need.

@@ -1,0 +1,47 @@
+---
+title: "Your overlay"
+description: "Tell your agent what you want to change. Keep those changes in your own repository."
+---
+
+A research team might track experiments. An investor might track companies. Each can use a different overlay. The [base schema](/ontology) stays the same.
+
+## Ask your agent
+
+Give your agent access to your overlay repository. Here’s an example.
+
+> Add Experiments to my workspace. Give each experiment a question and a sample size. Let me link it to a source using “supported by”. Show me the changes before applying them. Leave existing records alone.
+
+The agent adds this entry under `types` in `config/workspace.json`. The starter already includes `supported_by` in `relations`.
+
+```json
+{
+  "experiment": {
+    "question": "text",
+    "sample_size": "number"
+  }
+}
+```
+
+Once you approve the change, ask the agent to reload Commons, check **Overlay** and **Schema**, and open **Experiments** in the sidebar. Adding a type leaves existing records untouched. Renaming a key requires a separate plan for records that already use it.
+
+## What you can change
+
+- **Data.** Choose your object types, fields, relationships and projects.
+- **Appearance.** Set the workspace name, colours and font.
+- **Agent behaviour.** Give agents your own instructions, skills and workflows.
+
+The standard interface builds its navigation from your object types. A new layout, such as a task board, currently requires code. We want agents to be able to replace anything from one view to the entire interface through the overlay. That part is still planned.
+
+## Set up your overlay
+
+Ask your agent to copy [the starter file](https://github.com/bradwmorris/commons-engine/blob/main/overlay/workspace.json) into a private repository as `config/workspace.json`. Keep the existing keys and add a stable `workspace_id` and a display label in `workspace`.
+
+Set `ENGINE_OVERLAY_DIR` in the Compose .env file to the absolute path of that config directory and recreate the API container. Compose mounts the directory read-only. Keep secrets outside it. Open **Overlay** at `/#overlay` and verify the active configuration.
+
+Fields support `text`, `number`, `boolean`, `user` and `json`. Keep the trace and note keys, the derived_from relation and any keys already in use. Removing a type keeps existing records searchable. Restore its definition to edit them.
+
+Set `appearance` in the JSON for custom colors. To reuse an existing palette, supply `COMMONS_APPEARANCE` as a JSON object via the API service’s private Compose `env_file` override. This replaces the file palette. Recreate the API container after changing environment settings.
+
+For a local agent, optionally set `ENGINE_GUIDE_ROOT` to the repository root containing `config/workspace.json` when launching the MCP client. It checks the workspace ID against the API before serving. Call `read_guide` without a path to list available guides, skills and workflows. Pass a listed path to read it. Review this material before sharing it. The application does not install skills on the host.
+
+One installation has one shared workspace. Projects organise the work. If two groups need separate access, use separate installations, keys and file stores.

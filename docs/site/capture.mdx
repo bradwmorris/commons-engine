@@ -1,0 +1,31 @@
+---
+title: "Capture sessions"
+description: "Choose which conversations to share."
+---
+
+Commons starts with no access to your logs. Copy one session into a private folder and review it for credentials, other people’s data and sensitive tool output.
+
+Use Python 3.12 or newer in the checkout. Give the process a [capture key](/connect) through `ENGINE_KEY`. Use `codex`, `claude` or `pi` as the first argument.
+
+## Preview one file
+
+```sh
+python covey.py sync codex session.jsonl
+```
+
+This prints the conversation locally. Once you’ve checked it, send it and open **Traces** to compare the first and last messages, calls and results against the file.
+
+```sh
+python covey.py sync codex session.jsonl --send
+```
+
+## Watch a folder
+
+The first command previews the files. The second imports them and checks every 30 seconds. Everything you add there becomes eligible for capture.
+
+```sh
+python capture.py codex /private/reviewed-folder
+python capture.py codex /private/reviewed-folder --send --watch 30
+```
+
+The Docker importer takes CFQ_IMPORT_KEY from the process and can read stdin via `docker compose run --rm -T importer sync codex - --send < session.jsonl`. Folder capture scans only the selected tree, including .jsonl.gz, and skips symlinks. Interrupt to stop. Restarting replays files safely. Unreadable, incomplete or conflicting inputs are reported and retried on the next watch pass. Review logs for skips. Do not point it at a mixed-trust folder. Media, unsupported event variants, hidden blocks and selected system context are omitted. One run requires a single stable source ID. Historical providers can be imported through the bundle format. There is no live Slack or Amp connector.

@@ -1,0 +1,49 @@
+{
+  "$schema": "https://mintlify.com/docs.json",
+  "theme": "mint",
+  "name": "Commons Engine",
+  "colors": {
+    "primary": "#37856B",
+    "light": "#67BA99",
+    "dark": "#286B54"
+  },
+  "appearance": {
+    "default": "system"
+  },
+  "navigation": {
+    "groups": [
+      {
+        "group": "Start here",
+        "pages": [
+          "index",
+          "setup",
+          "inspect"
+        ]
+      },
+      {
+        "group": "Work with agents",
+        "pages": [
+          "connect",
+          "capture",
+          "tools"
+        ]
+      },
+      {
+        "group": "Your workspace",
+        "pages": [
+          "customisation",
+          "ontology",
+          "recovery"
+        ]
+      },
+      {
+        "group": "Search and analysis",
+        "pages": [
+          "search",
+          "analytics",
+          "modal"
+        ]
+      }
+    ]
+  }
+}
