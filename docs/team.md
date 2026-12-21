@@ -44,6 +44,8 @@ python capture.py codex /private/reviewed-folder --send --watch 30
 
 Capture uses ENGINE_KEY or COVEY_WRITE_KEY. The Docker importer takes CFQ_IMPORT_KEY from the process and can read stdin via `docker compose run --rm -T importer sync codex - --send < session.jsonl`. Folder capture scans only the selected tree, including .jsonl.gz, and skips symlinks. Interrupt to stop. Restarting replays files safely. Unreadable, incomplete or conflicting inputs are reported and retried on the next watch pass. Review logs for skips. Do not point it at a mixed-trust folder. Media, unsupported event variants, hidden blocks and selected system context are omitted. One run requires a single stable source ID. Historical providers can be imported through the bundle format. There is no live Slack or Amp connector.
 
+The Traces list orders conversations by their latest appended activity. Replaying a run or renaming it leaves its position unchanged. The default first page refreshes on focus and every 30 seconds while visible.
+
 ## Show Codex thread names
 
 Everyone with workspace access can see these titles. Choose whole threads that belong in this workspace. Keep mixed or private threads out. Put their approved Codex thread IDs, one per line, in a private file outside the repository. On the Engine host run

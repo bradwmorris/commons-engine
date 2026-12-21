@@ -197,7 +197,12 @@ class Workflow(EngineDatabase):
         second = self.post("/sync", dict(doc, run_id="second"))["trace_id"]
         doc["spans"].append(dict(role="assistant", content="two"))
         self.post("/sync", doc)
-        self.assertEqual(ids("/objects?kind=trace"), [second, first])
+        self.assertEqual(ids("/objects?kind=trace"), [first, second])
+        self.assertEqual(ids("/objects?kind=trace&offset=1&limit=1"), [second])
+        # Replaying the older run or enriching its tokens is not a conversation.
+        replay = dict(doc, run_id="second", spans=doc["spans"][:1], total_tokens=30)
+        self.assertEqual(self.post("/sync", replay)["added"], 0)
+        self.assertEqual(ids("/objects?kind=trace"), [first, second])
         links = [
             self.post(
                 "/links",

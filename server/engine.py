@@ -759,9 +759,11 @@ def read(c, actor, path, q):
         if q.get("project"):
             sql += " AND item.fields->>'project'=%s"
             params.append(q["project"])
+        # An append changes the trace position. Renaming and replay do not.
+        order = "r.synced_at" if kind == "trace" else "created_at"
         records = rows(
             c,
-            sql + " ORDER BY created_at DESC NULLS LAST,item.id LIMIT %s OFFSET %s",
+            sql + f" ORDER BY {order} DESC NULLS LAST,item.id LIMIT %s OFFSET %s",
             params + [limit, offset],
         )
         return [display_title(r, names) for r in records]

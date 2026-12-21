@@ -290,6 +290,8 @@ async function start() {
   if (location.hash === "#overlay") kind = "overlay";
   if (location.hash.startsWith("#schema/")) kind = "schema";
   await list();
+  window.addEventListener("focus", refreshTraces);
+  setInterval(refreshTraces, 30000);
   if (kind !== "schema" && kind !== "overlay") follow();
 }
 function pager(node, start, count, go, more = count === 50) {
@@ -1013,7 +1015,22 @@ function showOverlay(out, data) {
   out.append(view);
 }
 let renderSchema;
-async function list() {
+let refreshing = false;
+let tracePage = "";
+async function refreshTraces() {
+  if (refreshing || document.hidden || kind !== "trace" || offset ||
+      $("#find input").value || ui.pages?.trace || ui.rows?.trace) return;
+  refreshing = true;
+  try {
+    await list(true);
+  } catch {
+    // Keep the last good page during a temporary connection failure.
+  } finally {
+    refreshing = false;
+  }
+}
+
+async function list(background = false) {
   const seq = ++listEpoch;
   pageController?.abort();
   pageController = new AbortController();
@@ -1057,6 +1074,18 @@ async function list() {
   const data = await api(route + "?" + params);
   if (seq !== listEpoch) return;
   const out = $("#list");
+  const focus = background && out.contains(document.activeElement)
+    ? document.activeElement.closest("[data-id]")?.dataset.id : null;
+  if (name === "trace") {
+    const signature = JSON.stringify(data);
+    if (background && (signature === tracePage || input.value)) return;
+    tracePage = signature;
+    const selected = data.find((row) => row.id === current?.id);
+    if (selected && !$("aside").hidden && !ui.details?.trace) {
+      const title = selected.source_title || selected.title;
+      $("aside h2").textContent = $("aside h2").title = title;
+    }
+  } else tracePage = "";
   out.replaceChildren();
   $("#pager").replaceChildren();
   if (name === "schema") {
@@ -1106,6 +1135,7 @@ async function list() {
     }
     out.append(objectRow(o));
   }
+  if (focus) out.querySelector(`[data-id="${CSS.escape(focus)}"] a`)?.focus({ preventScroll: true });
   if (name !== "users")
     pager($("#pager"), offset, data.length, (x) => {
       offset = x;
