@@ -290,8 +290,8 @@ async function start() {
   if (location.hash === "#overlay") kind = "overlay";
   if (location.hash.startsWith("#schema/")) kind = "schema";
   await list();
-  window.addEventListener("focus", refreshTraces);
-  setInterval(refreshTraces, 30000);
+  window.addEventListener("focus", refreshActivity);
+  setInterval(refreshActivity, 30000);
   if (kind !== "schema" && kind !== "overlay") follow();
 }
 function pager(node, start, count, go, more = count === 50) {
@@ -381,7 +381,14 @@ function objectRow(o) {
   line.dataset.id = o.id;
   line.classList.toggle("selected", current?.id === o.id);
   const a = recordLink(o, o.source_title || o.title);
-  if (o.description) a.append(el("em", "  " + o.description));
+  if (
+    o.description &&
+    !(
+      o.kind === "trace" &&
+      /^A captured codex conversation titled /i.test(o.description)
+    )
+  )
+    a.append(el("em", "  " + o.description));
   line.append(badge(o.kind), identifier(o.id), a);
   for (const value of [
     o.agent || o.fields?.status,
@@ -1016,10 +1023,18 @@ function showOverlay(out, data) {
 }
 let renderSchema;
 let refreshing = false;
-let tracePage = "";
-async function refreshTraces() {
-  if (refreshing || document.hidden || kind !== "trace" || offset ||
-      $("#find input").value || ui.pages?.trace || ui.rows?.trace) return;
+let activityPage = "";
+async function refreshActivity() {
+  if (
+    refreshing ||
+    document.hidden ||
+    !["trace", "inbox"].includes(kind) ||
+    offset ||
+    $("#find input").value ||
+    ui.pages?.[kind] ||
+    (kind === "trace" && ui.rows?.trace)
+  )
+    return;
   refreshing = true;
   try {
     await list(true);
@@ -1074,18 +1089,25 @@ async function list(background = false) {
   const data = await api(route + "?" + params);
   if (seq !== listEpoch) return;
   const out = $("#list");
-  const focus = background && out.contains(document.activeElement)
-    ? document.activeElement.closest("[data-id]")?.dataset.id : null;
-  if (name === "trace") {
+  const focus =
+    background && out.contains(document.activeElement)
+      ? document.activeElement.closest("[data-id]")?.dataset.id
+      : null;
+  if (name === "trace" || name === "inbox") {
     const signature = JSON.stringify(data);
-    if (background && (signature === tracePage || input.value)) return;
-    tracePage = signature;
+    if (background && (signature === activityPage || input.value)) return;
+    activityPage = signature;
     const selected = data.find((row) => row.id === current?.id);
-    if (selected && !$("aside").hidden && !ui.details?.trace) {
+    if (
+      selected?.kind === "trace" &&
+      !$("aside").hidden &&
+      !ui.details?.trace &&
+      $(".trace-stream")
+    ) {
       const title = selected.source_title || selected.title;
       $("aside h2").textContent = $("aside h2").title = title;
     }
-  } else tracePage = "";
+  } else activityPage = "";
   out.replaceChildren();
   $("#pager").replaceChildren();
   if (name === "schema") {
@@ -1135,7 +1157,10 @@ async function list(background = false) {
     }
     out.append(objectRow(o));
   }
-  if (focus) out.querySelector(`[data-id="${CSS.escape(focus)}"] a`)?.focus({ preventScroll: true });
+  if (focus)
+    out
+      .querySelector(`[data-id="${CSS.escape(focus)}"] a`)
+      ?.focus({ preventScroll: true });
   if (name !== "users")
     pager($("#pager"), offset, data.length, (x) => {
       offset = x;
@@ -1337,6 +1362,9 @@ async function traceReader(id, event, target, tabs, body, tab, seq) {
   }
   function update(r) {
     total = r.event_count;
+    const title = r.source_title || r.title;
+    if (title && current?.id === id)
+      $("aside h2").textContent = $("aside h2").title = title;
     info.textContent = [
       r.agent,
       modelName(r.model),

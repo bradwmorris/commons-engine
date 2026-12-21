@@ -754,13 +754,17 @@ def read(c, actor, path, q):
                 + ("=" if q.get("background") == "1" else "<>")
                 + " 'background'"
             )
-        if q.get("inbox") == "1":
-            sql += " AND item.fields->>'review_state'='inbox'"
         if q.get("project"):
             sql += " AND item.fields->>'project'=%s"
             params.append(q["project"])
         # An append changes the trace position. Renaming and replay do not.
         order = "r.synced_at" if kind == "trace" else "created_at"
+        if q.get("inbox") == "1":
+            # All visible objects, independent of review state. A trace name
+            # change must not displace the most recent conversation.
+            order = """coalesce(r.synced_at, (SELECT ch.occurred_at FROM changes ch
+                WHERE ch.target_ref->>'id'=item.id::text
+                ORDER BY ch.revision DESC, ch.occurred_at DESC LIMIT 1))"""
         records = rows(
             c,
             sql + f" ORDER BY {order} DESC NULLS LAST,item.id LIMIT %s OFFSET %s",

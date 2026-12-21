@@ -44,6 +44,8 @@ python capture.py codex /private/reviewed-folder --send --watch 30
 
 Capture uses ENGINE_KEY or COVEY_WRITE_KEY. The Docker importer takes CFQ_IMPORT_KEY from the process and can read stdin via `docker compose run --rm -T importer sync codex - --send < session.jsonl`. Folder capture scans only the selected tree, including .jsonl.gz, and skips symlinks. Interrupt to stop. Restarting replays files safely. Unreadable, incomplete or conflicting inputs are reported and retried on the next watch pass. Review logs for skips. Do not point it at a mixed-trust folder. Media, unsupported event variants, hidden blocks and selected system context are omitted. One run requires a single stable source ID. Historical providers can be imported through the bundle format. There is no live Slack or Amp connector.
 
+Inbox shows every visible object by latest activity, regardless of review status. A new span moves its trace to the top. Other objects move up when edited.
+
 The Traces list orders conversations by their latest appended activity. Replaying a run or renaming it leaves its position unchanged. The default first page refreshes on focus and every 30 seconds while visible.
 
 Open a trace to see the latest 50 spans. Scroll up for earlier activity. The reader checks for new spans every ten seconds while visible. It follows the conversation at the bottom and keeps your place when you scroll up. Select **Latest ↓** to catch up. A link to a particular span still opens that span.

@@ -111,7 +111,24 @@ def check_reader(browser, url, key, width):
     last(212)
     page.locator("#close").click()
     assert not stream.is_visible() and not errors, errors
-    print(width, "trace reader passed")
+    note = page.evaluate("""async () => api("objects", {kind:"note", title:"Done",
+        fields:{review_state:"processed"}})""")
+    if width < 780:
+        page.locator("#menu").click()
+    page.locator('[data-kind="inbox"]').click()
+    first = page.locator("#list .row").first
+    page.wait_for_function(
+        "id => document.querySelector('#list .row')?.dataset.id === id", arg=note["id"]
+    )
+    assert sync(213) == tid
+    page.evaluate("window.dispatchEvent(new Event('focus'))")
+    page.wait_for_function(
+        "id => document.querySelector('#list .row')?.dataset.id === id", arg=tid
+    )
+    first.locator("a").click()
+    last(213)
+    assert pinned() and not errors, errors
+    print(width, "trace reader and inbox passed")
     page.close()
 
 

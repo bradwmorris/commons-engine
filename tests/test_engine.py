@@ -225,6 +225,31 @@ class Workflow(EngineDatabase):
         ]
         self.assertEqual(ids("/users")[:2], people[::-1])
 
+    def test_inbox_activity(self):
+        def inbox(query=""):
+            result = self.client.get("/objects?inbox=1" + query)
+            self.assertEqual(result.status_code, 200)
+            return [o["id"] for o in result.json()]
+
+        doc = dict(
+            agent="codex", run_id="chat", spans=[dict(role="user", content="one")]
+        )
+        trace = self.post("/sync", doc)["trace_id"]
+        notes = [
+            self.post(
+                "/objects",
+                dict(kind="note", title=state, fields={"review_state": state}),
+            )["id"]
+            for state in ("inbox", "processed")
+        ]
+        self.assertEqual(inbox(), [notes[1], notes[0], trace])
+        doc["spans"].append(dict(role="assistant", content="two"))
+        self.assertEqual(self.post("/sync", doc)["trace_id"], trace)
+        self.assertEqual(inbox(), [trace, notes[1], notes[0]])
+        self.assertEqual(inbox("&limit=1&offset=1"), [notes[1]])
+        self.post("/objects/" + notes[0], dict(revision=1, body="updated"))
+        self.assertEqual(inbox(), [notes[0], trace, notes[1]])
+
     def test_history(self):
         doc = {
             "agent": "codex",
