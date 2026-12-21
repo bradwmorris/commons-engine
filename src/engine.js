@@ -220,11 +220,12 @@ function participants(record) {
   function add(ref, role) {
     const user = role === "agent" ? agentIdentity(ref) : identity(ref);
     if (!user) return;
+    if (role && ui.serviceAccounts?.includes(user.name)) return;
     if (!found.has(user.id)) found.set(user.id, {user, role});
   }
   if (record.kind === "user") add(record.id);
   for (const [key, type] of Object.entries(config.types[record.kind] || {}))
-    if (type === "user") add(record.fields?.[key], words(key));
+    if (type === "user") add(record.fields?.[key], words(key.replace(/(_object)?_id$/, "")));
   if (record.kind === "message") {
     const {sender, recipients} = record.fields || {};
     add(sender?.user_id, "sender");
