@@ -24,8 +24,8 @@ function applyMode() {
   document.documentElement.dataset.mode = dark ? "dark" : "light";
   if (!$("#appearance")) return;
   $("#appearance").title = $("#appearance span").textContent = dark
-    ? "Light mode"
-    : "Dark mode";
+    ? "Light"
+    : "Dark";
 }
 $("#appearance").onclick = () => {
   preferredMode =
